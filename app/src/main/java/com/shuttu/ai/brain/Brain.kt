@@ -6,7 +6,6 @@ import android.provider.Settings
 import com.shuttu.ai.character.Mood
 import com.shuttu.ai.data.Reminders
 import com.shuttu.ai.data.Store
-import com.shuttu.ai.control.ControlService
 import com.shuttu.ai.overlay.OverlayService
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -59,14 +58,11 @@ class Brain(private val context: Context) {
         return Answer("Saved to $list ✅", Mood.TASK_DONE)
     }
 
+    /** Only "home" is possible without the accessibility permission. */
     private fun control(action: String): Answer {
-        val service = ControlService.instance
-            ?: return Answer("Turn on 'SHUTTU phone controls' in Settings first.", Mood.THINKING)
-        var ok = false
-        val done = java.util.concurrent.CountDownLatch(1)
-        android.os.Handler(android.os.Looper.getMainLooper()).post { ok = service.run(action); done.countDown() }
-        done.await(2, java.util.concurrent.TimeUnit.SECONDS)
-        return if (ok) Answer("Done ✅", Mood.TASK_DONE) else Answer("Android didn't allow that.", Mood.SAD)
+        if (action != "home") return Answer("This version can't press buttons for you.", Mood.SAD)
+        context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return Answer("Done ✅", Mood.TASK_DONE)
     }
 
     private fun connected(): Boolean {
@@ -125,7 +121,7 @@ Reply briefly in the user's language (Malayalam, Manglish or English). Emotions 
 Now: $now. User memory: $memory
 Frequently opened apps: ${if (store.memoryOn) frequent() else ""}
 $lists
-Answer ONLY with JSON: {"reply":"..","mood":"one of ${Mood.entries.joinToString()}","action":"none|control|open_app|reminder|note|task|shopping|memory","value":"app name in English, the text to save, or for control: back, home, recents, notifications, scroll_down, scroll_up","time":"yyyy-MM-ddTHH:mm for reminder"}
+Answer ONLY with JSON: {"reply":"..","mood":"one of ${Mood.entries.joinToString()}","action":"none|control|open_app|reminder|note|task|shopping|memory","value":"app name in English, the text to save, or for control: home","time":"yyyy-MM-ddTHH:mm for reminder"}
 Use an action only when the user's latest message asks for it. You cannot send messages, pay or delete."""
         fun turn(user: Boolean, text: String) = JSONObject()
             .put("role", if (user) "user" else "model")

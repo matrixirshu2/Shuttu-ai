@@ -1,8 +1,8 @@
-# SHUTTU AI 0.4
+# SHUTTU AI 0.5
 
 ## Implemented, awaiting device testing
 Floating character (drag, edge snap, tap for chat window, double-tap to shrink, hold to hide), "Hey Shuttu" wake word (on-device, Vosk),
-voice conversation, offline commands, app launching, phone controls (back, home, recents, notifications, scroll),
+voice conversation, offline commands, app launching, go home,
 reminders, tasks, shopping, notes (text and audio), editable memory.
 
 ## Awaiting API key
@@ -16,7 +16,6 @@ True 3D character, lip-sync, walking to the real app icon, streaming replies, vo
 2. Settings tab: paste a key from https://aistudio.google.com/apikey (never commit keys).
 3. Float button: allow "Display over other apps".
 4. Settings tab > Hey Shuttu > Start. Say "Hey Shuttu", wait for the greeting, then speak.
-5. Phone controls: enable in Accessibility. If greyed out: App info > menu > Allow restricted settings.
 
 ## Limits
 The wake word matches the English sound "hey shuttle" and may miss or misfire. Restart it after a reboot.

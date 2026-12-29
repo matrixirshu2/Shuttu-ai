@@ -145,10 +145,9 @@ private fun SettingsTab(app: MainActivity) {
                 OutlinedButton({ app.wake(false) }) { Text("Stop") }
             }
         }
-        item { OutlinedButton({ app.controlSettings() }) { Text("Enable phone controls (accessibility)") } }
         item { OutlinedButton({ app.clearHistory() }) { Text("Clear conversation history") } }
         item { OutlinedButton({ app.appSettings() }) { Text("Permissions") } }
-        item { Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.4") }
+        item { Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.5") }
     }
 }
 

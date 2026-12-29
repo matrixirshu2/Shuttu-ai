@@ -150,8 +150,6 @@ class MainActivity : ComponentActivity() {
         return ok
     }
 
-    fun controlSettings() = startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-
     override fun onStart() {
         super.onStart()
         visible = true
