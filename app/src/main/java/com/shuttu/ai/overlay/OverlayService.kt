@@ -1,5 +1,6 @@
 package com.shuttu.ai.overlay
 
+import android.animation.ValueAnimator
 import android.app.*
 import android.content.Context
 import android.content.Intent
@@ -37,6 +38,8 @@ private class ShuttuView(context: Context) : View(context) {
 /** Drag to move, tap to talk, hold to hide. */
 class OverlayService : Service() {
     private var view: ShuttuView? = null
+
+    companion object { var instance: OverlayService? = null }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -80,6 +83,10 @@ class OverlayService : Service() {
         var downX = 0f
         var downY = 0f
         var moved = false
+        var lastTap = 0L
+        val open = Runnable {
+            startActivity(Intent(this, MainActivity::class.java).putExtra("listen", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         val hide = Runnable { stopSelf() }
         v.setOnTouchListener { _, e ->
@@ -107,10 +114,14 @@ class OverlayService : Service() {
                         wm.updateViewLayout(v, params)
                         prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
                     } else if (e.action == MotionEvent.ACTION_UP) {
-                        startActivity(
-                            Intent(this, MainActivity::class.java).putExtra("listen", true)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
+                        if (e.eventTime - lastTap < 300) {
+                            v.removeCallbacks(open)
+                            val small = params.width == size
+                            params.width = if (small) size / 2 else size
+                            params.height = params.width
+                            wm.updateViewLayout(v, params)
+                        } else v.postDelayed(open, 300)
+                        lastTap = e.eventTime
                     }
                 }
             }
@@ -118,11 +129,33 @@ class OverlayService : Service() {
         }
         wm.addView(v, params)
         view = v
+        instance = this
+    }
+
+    fun show(mood: Mood) { view?.mood = mood }
+
+    /** Runs across the screen while an app is being opened. */
+    fun run() {
+        val v = view ?: return
+        val wm = getSystemService(WindowManager::class.java)
+        val params = v.layoutParams as WindowManager.LayoutParams
+        val home = params.x
+        val far = resources.displayMetrics.widthPixels / 2 - params.width / 2
+        v.mood = Mood.RUNNING
+        ValueAnimator.ofInt(home, far, home).apply {
+            duration = 1200
+            addUpdateListener {
+                if (view === v) { params.x = it.animatedValue as Int; wm.updateViewLayout(v, params) }
+            }
+            start()
+        }
+        v.postDelayed({ v.mood = Mood.TASK_DONE }, 1200)
     }
 
     override fun onDestroy() {
         view?.let { getSystemService(WindowManager::class.java).removeView(it) }
         view = null
+        instance = null
         super.onDestroy()
     }
 }

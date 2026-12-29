@@ -11,7 +11,7 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /** Tap-to-talk speech input and spoken replies. Call from the main thread. */
-class Voice(private val context: Context, private val onSpeaking: (Boolean) -> Unit) {
+class Voice(private val context: Context, private val onSpeaking: (speaking: Boolean, finished: Boolean) -> Unit) {
     private var ready = false
     private lateinit var tts: TextToSpeech
     private var recognizer: SpeechRecognizer? = null
@@ -19,20 +19,20 @@ class Voice(private val context: Context, private val onSpeaking: (Boolean) -> U
     init {
         tts = TextToSpeech(context) { ready = it == TextToSpeech.SUCCESS }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) = onSpeaking(true)
-            override fun onDone(id: String?) = onSpeaking(false)
-            override fun onStop(id: String?, interrupted: Boolean) = onSpeaking(false)
+            override fun onStart(id: String?) = onSpeaking(true, false)
+            override fun onDone(id: String?) = onSpeaking(false, true)
+            override fun onStop(id: String?, interrupted: Boolean) = onSpeaking(false, false)
             @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) = onSpeaking(false)
+            override fun onError(id: String?) = onSpeaking(false, true)
         })
     }
 
-    fun speak(text: String) {
-        if (!ready) return
+    fun speak(text: String): Boolean {
+        if (!ready) return false
         val ml = text.any { it in '\u0D00'..'\u0D7F' }
         tts.language = Locale.forLanguageTag(if (ml) "ml-IN" else "en-IN")
         tts.setPitch(1.5f)
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shuttu")
+        return tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shuttu") == TextToSpeech.SUCCESS
     }
 
     fun listen(malayalam: Boolean, onText: (String) -> Unit, onFail: (String) -> Unit) {

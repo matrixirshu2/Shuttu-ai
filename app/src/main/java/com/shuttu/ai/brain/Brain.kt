@@ -6,6 +6,10 @@ import android.provider.Settings
 import com.shuttu.ai.character.Mood
 import com.shuttu.ai.data.Reminders
 import com.shuttu.ai.data.Store
+import com.shuttu.ai.control.ControlService
+import com.shuttu.ai.overlay.OverlayService
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -34,6 +38,8 @@ class Brain(private val context: Context) {
             pm.getLaunchIntentForPackage(apps[i].activityInfo.packageName)
                 ?: return Answer("I can't open $name.", Mood.SAD)
         }
+        store.prefs.edit().putInt("use:$name", store.prefs.getInt("use:$name", 0) + 1).apply()
+        android.os.Handler(android.os.Looper.getMainLooper()).post { OverlayService.instance?.run() }
         return runCatching {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             Answer("ശരി! Opening $name.", Mood.TASK_DONE)
@@ -53,10 +59,29 @@ class Brain(private val context: Context) {
         return Answer("Saved to $list ✅", Mood.TASK_DONE)
     }
 
+    private fun control(action: String): Answer {
+        val service = ControlService.instance
+            ?: return Answer("Turn on 'SHUTTU phone controls' in Settings first.", Mood.THINKING)
+        var ok = false
+        val done = java.util.concurrent.CountDownLatch(1)
+        android.os.Handler(android.os.Looper.getMainLooper()).post { ok = service.run(action); done.countDown() }
+        done.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        return if (ok) Answer("Done ✅", Mood.TASK_DONE) else Answer("Android didn't allow that.", Mood.SAD)
+    }
+
+    private fun connected(): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }
+
+    private fun frequent() = store.prefs.all.entries.filter { it.key.startsWith("use:") }
+        .sortedByDescending { it.value as Int }.take(5).joinToString { it.key.removePrefix("use:") }
+
     /** Commands that work without internet. Returns null for general talk. */
     private fun local(input: String): Answer? {
         val s = input.trim()
         val low = s.lowercase()
+        Commands.control(s)?.let { return control(it) }
         Commands.appName(s)?.let { return open(it) }
         if ("remind" in low || "ഓർമ്മിപ്പിക്ക" in s) {
             return Commands.reminderTime(s)?.let { remind(s, it) }
@@ -71,7 +96,7 @@ class Brain(private val context: Context) {
     }
 
     suspend fun reply(input: String, history: List<Pair<Boolean, String>>): Answer = withContext(Dispatchers.IO) {
-        local(input) ?: if (store.apiKey.isBlank()) offline(input) else
+        local(input) ?: if (store.apiKey.isBlank() || !connected()) offline(input) else
             runCatching { online(input, history) }.getOrElse {
                 Answer("Online AI failed (${it.message}). Offline commands still work.", Mood.SAD)
             }
@@ -98,8 +123,9 @@ class Brain(private val context: Context) {
         val system = """You are Shuttu, a cute, friendly AI helper in an Android app. You are an AI; never claim human feelings.
 Reply briefly in the user's language (Malayalam, Manglish or English). Emotions you read are guesses.
 Now: $now. User memory: $memory
+Frequently opened apps: ${if (store.memoryOn) frequent() else ""}
 $lists
-Answer ONLY with JSON: {"reply":"..","mood":"one of ${Mood.entries.joinToString()}","action":"none|open_app|reminder|note|task|shopping|memory","value":"app name in English, or the text to save","time":"yyyy-MM-ddTHH:mm for reminder"}
+Answer ONLY with JSON: {"reply":"..","mood":"one of ${Mood.entries.joinToString()}","action":"none|control|open_app|reminder|note|task|shopping|memory","value":"app name in English, the text to save, or for control: back, home, recents, notifications, scroll_down, scroll_up","time":"yyyy-MM-ddTHH:mm for reminder"}
 Use an action only when the user's latest message asks for it. You cannot send messages, pay or delete."""
         fun turn(user: Boolean, text: String) = JSONObject()
             .put("role", if (user) "user" else "model")
@@ -129,6 +155,7 @@ Use an action only when the user's latest message asks for it. You cannot send m
         val mood = Mood.entries.firstOrNull { it.name == j.optString("mood") } ?: Mood.HAPPY
         val value = j.optString("value")
         val done = when (j.optString("action")) {
+            "control" -> control(value)
             "open_app" -> open(value.lowercase())
             "reminder" -> runCatching {
                 remind(value, SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ENGLISH).parse(j.getString("time"))!!.time)

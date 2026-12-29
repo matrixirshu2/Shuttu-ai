@@ -1,6 +1,8 @@
 package com.shuttu.ai.character
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -29,7 +31,7 @@ fun ShuttuCharacter(mood: Mood, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
         label = "phase"
     )
-    Canvas(modifier) { drawShuttu(mood, phase) }
+    Crossfade(mood, modifier, label = "mood") { m -> Canvas(Modifier.fillMaxSize()) { drawShuttu(m, phase) } }
 }
 
 internal fun DrawScope.drawShuttu(mood: Mood, t: Float) {

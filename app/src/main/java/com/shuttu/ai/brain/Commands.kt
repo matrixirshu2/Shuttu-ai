@@ -18,6 +18,19 @@ object Commands {
         )[name] ?: name
     }
 
+    fun control(input: String): String? {
+        val s = input.lowercase().replace("shuttu", "").trim(' ', ',', '.', '!', '?')
+        return when (s) {
+            "go back", "back", "pirakott po", "പുറകോട്ട് പോ" -> "back"
+            "go home", "home screen", "home il po", "ഹോമിൽ പോ" -> "home"
+            "recent apps", "show recent apps" -> "recents"
+            "show notifications", "open notifications", "notification open cheyyu" -> "notifications"
+            "scroll down", "thazhott po" -> "scroll_down"
+            "scroll up", "mukalilott po" -> "scroll_up"
+            else -> null
+        }
+    }
+
     /** "in 10 minutes", "10 minute kazhinju", "naale ravile 8 manikku", "at 8 pm". */
     fun reminderTime(input: String, now: Calendar = Calendar.getInstance()): Long? {
         val s = input.lowercase()

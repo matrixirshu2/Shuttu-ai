@@ -20,6 +20,11 @@ class CommandsTest {
         assertEquals(8, t.get(Calendar.HOUR_OF_DAY))
     }
 
+    @Test fun controls() {
+        assertEquals("home", Commands.control("Shuttu, go home."))
+        assertNull(Commands.control("I want to go home early"))
+    }
+
     @Test fun secrets() {
         assertTrue(Commands.isSecret("my password is abc"))
         assertFalse(Commands.isSecret("I like tea"))

@@ -17,6 +17,7 @@ import com.shuttu.ai.data.Store
 import com.shuttu.ai.overlay.OverlayService
 import com.shuttu.ai.ui.HomeScreen
 import com.shuttu.ai.voice.Voice
+import com.shuttu.ai.voice.WakeService
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -28,6 +29,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var brain: Brain
     private lateinit var voice: Voice
     private val scope = MainScope()
+    private var talking = false
+    private var visible = false
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) listen() else say("I need microphone permission to hear you.")
@@ -38,7 +41,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         store = Store(this)
         brain = Brain(applicationContext)
-        voice = Voice(applicationContext) { speaking -> runOnUiThread { if (speaking) mood = Mood.TALKING else if (mood == Mood.TALKING) mood = Mood.IDLE } }
+        voice = Voice(applicationContext) { speaking, finished ->
+            runOnUiThread {
+                if (speaking) show(Mood.TALKING) else if (mood == Mood.TALKING) show(Mood.IDLE)
+                if (finished) next()
+            }
+        }
         store.list("history").forEach { chat.add((it.time == 1L) to it.text) }
         if (Build.VERSION.SDK_INT >= 33) notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         setContent { HomeScreen(this) }
@@ -51,6 +59,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(i: Intent) {
+        if (i.getBooleanExtra("wake", false)) {
+            i.removeExtra("wake")
+            window.decorView.postDelayed({ greet() }, 700)
+        }
         // Wait until the window has focus before using the microphone.
         if (i.getBooleanExtra("listen", false)) {
             i.removeExtra("listen")
@@ -63,8 +75,30 @@ class MainActivity : ComponentActivity() {
             micPermission.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-        mood = Mood.LISTENING
-        voice.listen(store.malayalam, { send(it) }, { say(it); mood = Mood.SAD })
+        WakeService.pause()
+        show(Mood.LISTENING)
+        voice.listen(store.malayalam, { talking = true; answer(it) }, {
+            if (talking) show(Mood.IDLE) else { say(it); show(Mood.SAD) }
+            talking = false
+            WakeService.resume()
+        })
+    }
+
+    private fun greet() {
+        val hello = "ഹായ്! എന്താണ് ഞാൻ ചെയ്തുതരേണ്ടത്?"
+        talking = true
+        say(hello)
+        if (!voice.speak(hello)) listen()
+    }
+
+    /** After speaking: keep the voice conversation going, or go back to the wake word. */
+    private fun next() {
+        if (talking && visible) listen() else WakeService.resume()
+    }
+
+    private fun show(m: Mood) {
+        mood = m
+        OverlayService.instance?.show(m)
     }
 
     private fun say(text: String) {
@@ -72,20 +106,54 @@ class MainActivity : ComponentActivity() {
     }
 
     fun send(text: String) {
+        talking = false
+        answer(text)
+    }
+
+    private fun answer(text: String) {
         if (text.isBlank()) return
+        if (text.trim().lowercase() in listOf("stop", "bye", "മതി", "nirthu")) talking = false
+        WakeService.pause()
         val history = chat.toList()
         chat.add(true to text)
-        mood = Mood.THINKING
+        show(Mood.THINKING)
         scope.launch {
             val a = brain.reply(text, history)
             say(a.text)
-            mood = a.mood
-            voice.speak(a.text)
+            show(a.mood)
+            if (!voice.speak(a.text)) next()
             if (!com.shuttu.ai.brain.Commands.isSecret(text)) {
                 store.add("history", text, 1)
                 store.add("history", a.text, 0)
             }
         }
+    }
+
+    fun wake(on: Boolean) {
+        val service = Intent(this, WakeService::class.java)
+        if (!on) { stopService(service); return }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            say("Allow 'Display over other apps' first, so I can appear when you call.")
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        startForegroundService(service)
+    }
+
+    fun controlSettings() = startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+    }
+
+    override fun onStop() {
+        visible = false
+        super.onStop()
     }
 
     fun clearHistory() {
