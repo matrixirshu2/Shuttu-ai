@@ -1,0 +1,6 @@
+package com.shuttu.ai.character
+
+enum class Mood {
+    IDLE, WALKING, RUNNING, JUMPING, TALKING, LISTENING, THINKING,
+    HAPPY, LAUGHING, SAD, SLEEPING, SURPRISED, TASK_DONE
+}
