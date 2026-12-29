@@ -35,7 +35,7 @@ class Voice(private val context: Context, private val onSpeaking: (speaking: Boo
         return tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shuttu") == TextToSpeech.SUCCESS
     }
 
-    fun listen(malayalam: Boolean, onText: (String) -> Unit, onFail: (String) -> Unit) {
+    fun listen(malayalam: Boolean, onText: (String) -> Unit, onFail: (String) -> Unit, retry: Boolean = true) {
         tts.stop()
         if (!SpeechRecognizer.isRecognitionAvailable(context)) return onFail("No speech service on this phone.")
         recognizer?.destroy()
@@ -45,7 +45,19 @@ class Voice(private val context: Context, private val onSpeaking: (speaking: Boo
                     val t = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     if (t != null) onText(t) else onFail("I didn't hear that.")
                 }
-                override fun onError(error: Int) = onFail("I couldn't hear you (error $error). Try again.")
+                override fun onError(error: Int) {
+                    // 11: the phone's speech service dropped the connection.
+                    if (error == 11 && retry) listen(malayalam, onText, onFail, false)
+                    else onFail(
+                        when (error) {
+                            6, 7 -> "I didn't catch that. Speak right after tapping Talk."
+                            1, 2 -> "Voice needs a better internet connection."
+                            9 -> "Allow microphone permission for SHUTTU and the Google app."
+                            12, 13 -> "This voice language isn't available. Change it in Settings."
+                            else -> "Voice error $error. Try again."
+                        }
+                    )
+                }
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}

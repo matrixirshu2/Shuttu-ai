@@ -45,7 +45,7 @@ class Store(context: Context) {
         get() = prefs.getBoolean("malayalam", true)
         set(v) = prefs.edit().putBoolean("malayalam", v).apply()
     var model: String
-        get() = prefs.getString("model", "gemini-3.8-flash")!!
+        get() = prefs.getString("model", "gemini-3.5-flash-lite")!!
         set(v) = prefs.edit().putString("model", v.trim()).apply()
 
     private fun secret(): SecretKey {

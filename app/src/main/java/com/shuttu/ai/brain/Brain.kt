@@ -134,17 +134,8 @@ Use an action only when the user's latest message asks for it. You cannot send m
             .put("contents", contents)
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
 
-        val con = URL("https://generativelanguage.googleapis.com/v1beta/models/${store.model}:generateContent")
-            .openConnection() as HttpURLConnection
-        con.requestMethod = "POST"
-        con.connectTimeout = 15_000
-        con.readTimeout = 30_000
-        con.doOutput = true
-        con.setRequestProperty("Content-Type", "application/json")
-        con.setRequestProperty("x-goog-api-key", store.apiKey)
-        con.outputStream.use { it.write(body.toString().toByteArray()) }
-        if (con.responseCode != 200) error("HTTP ${con.responseCode}; check key, model and internet")
-        val parts = JSONObject(con.inputStream.bufferedReader().readText())
+        val response = request(body.toString())
+        val parts = JSONObject(response)
             .getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
         val raw = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }
         val j = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
@@ -164,5 +155,38 @@ Use an action only when the user's latest message asks for it. You cannot send m
         }
         return if (done == null) Answer(j.getString("reply"), mood)
         else Answer(j.getString("reply") + "\n" + done.text, done.mood)
+    }
+
+    /** Tries the chosen model, then backups, when a server is busy or slow. */
+    private fun request(body: String): String {
+        var problem = "no answer"
+        for (model in listOf(store.model, "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash-lite").distinct()) {
+            val con = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+                .openConnection() as HttpURLConnection
+            try {
+                con.requestMethod = "POST"
+                con.connectTimeout = 15_000
+                con.readTimeout = 30_000
+                con.doOutput = true
+                con.setRequestProperty("Content-Type", "application/json")
+                con.setRequestProperty("x-goog-api-key", store.apiKey)
+                con.outputStream.use { it.write(body.toByteArray()) }
+                val code = con.responseCode
+                if (code == 200) return con.inputStream.bufferedReader().readText()
+                problem = when (code) {
+                    429 -> "free limit reached, wait a minute"
+                    500, 503 -> "Google's AI is busy, try again"
+                    400, 401, 403 -> "check your API key"
+                    404 -> "model not found"
+                    else -> "HTTP $code"
+                }
+                if (code in listOf(400, 401, 403)) break
+            } catch (e: java.io.IOException) {
+                problem = "slow or no internet"
+            } finally {
+                con.disconnect()
+            }
+        }
+        error(problem)
     }
 }
