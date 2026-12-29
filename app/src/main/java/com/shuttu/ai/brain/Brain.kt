@@ -133,8 +133,10 @@ Reply briefly in the user's language (Malayalam, Manglish or English). Emotions 
 Now: $now. User memory: $memory
 Frequently opened apps: ${if (store.memoryOn) frequent() else ""}
 $lists
-Answer ONLY with JSON: {"reply":"..","emotion":"one of ${Emotion.entries.joinToString()}","action":"none|control|open_app|reminder|note|task|shopping|memory","value":"app name in English, the text to save, or for control: home","time":"yyyy-MM-ddTHH:mm for reminder"}
-Use an action only when the user's latest message asks for it. You cannot send messages, pay or delete."""
+Answer ONLY with JSON: {"reply":"..","emotion":"one of ${Emotion.entries.joinToString()}","action":"none|play_music|whatsapp|research|control|open_app|reminder|note|task|shopping|memory","contact":"WhatsApp contact name as likely saved on the phone","value":"for play_music a specific song search; for whatsapp the message text; for research the question; else app name in English, the text to save, or for control: home","time":"yyyy-MM-ddTHH:mm for reminder"}
+Use an action only when the user's latest message asks for it. To play any song or video use play_music, not open_app; pick a good song if none is named.
+For a WhatsApp message use whatsapp; the user presses Send, so never say it was sent. Use research for facts that need looking up.
+You cannot pay or delete."""
         fun turn(user: Boolean, text: String) = JSONObject()
             .put("role", if (user) "user" else "model")
             .put("parts", JSONArray().put(JSONObject().put("text", text)))
@@ -155,6 +157,9 @@ Use an action only when the user's latest message asks for it. You cannot send m
         val value = j.optString("value")
         val done = when (j.optString("action")) {
             "control" -> control(value)
+            "play_music" -> task("play_music", Tasks(context).play(value))
+            "whatsapp" -> task("whatsapp", Tasks(context).whatsapp(j.optString("contact"), value))
+            "research" -> research(value)
             "open_app" -> open(value.lowercase())
             "reminder" -> runCatching {
                 remind(value, SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ENGLISH).parse(j.getString("time"))!!.time)
@@ -166,10 +171,31 @@ Use an action only when the user's latest message asks for it. You cannot send m
             else -> null
         }
         return if (done == null) Answer(j.getString("reply"), emotion.mood, emotion)
+        else if (done.action in listOf("research", "whatsapp", "play_music")) done
         else done.copy(text = if (done.succeeded) j.getString("reply") + "\n" + done.text else done.text)
     }
 
     /** Tries the chosen model, then backups, when a server is busy or slow. */
+    private fun task(action: String, result: String?) =
+        if (result != null) Answer(result, Mood.TASK_DONE, action = action)
+        else Answer("Ath cheyyan pattiyilla. App install cheythittundo?", Mood.SAD, action = action, succeeded = false)
+
+    /** A second request with Google Search switched on. */
+    private fun research(question: String): Answer = runCatching {
+        fun parts(text: String) = JSONArray().put(JSONObject().put("text", text))
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", parts("Answer briefly in the language of the question. Plain text.")))
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts(question))))
+            .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+        val out = JSONObject(request(body.toString())).getJSONArray("candidates").getJSONObject(0)
+            .getJSONObject("content").getJSONArray("parts")
+        val text = (0 until out.length()).joinToString("") { out.getJSONObject(it).optString("text") }
+        require(text.isNotBlank())
+        Answer(text, Mood.HAPPY, action = "research")
+    }.getOrElse {
+        Answer("Research cheyyan pattiyilla: ${it.message}", Mood.SAD, action = "research", succeeded = false)
+    }
+
     private fun request(body: String): String {
         var problem = "no answer"
         for (model in listOf(store.model, "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash-lite").distinct()) {

@@ -230,7 +230,7 @@ private fun SettingsTab(app: MainActivity) {
         } }
         item { SettingCard("Memory & privacy", "Control what Shuttu remembers") {
             Toggle("Memory", memory) { memory = it; app.store.memoryOn = it }
-            Text("Your microphone is used when you tap Talk or enable the wake word. With an AI key, messages, enabled memory and reply text are sent to Google to generate replies and speech.", color = Muted, fontSize = 11.sp)
+            Text("Your microphone is used when you tap Talk or enable the wake word. With an AI key, messages, enabled memory, saved lists and reply text are sent to Google to generate replies and speech.", color = Muted, fontSize = 11.sp)
             OutlinedButton({ app.clearHistory() }) { Text("Clear conversation history") }
         } }
         item { SettingCard("Wake word & permissions", "Hands-free access and floating companion") {
@@ -238,6 +238,7 @@ private fun SettingsTab(app: MainActivity) {
                 Button({ app.wake(true) }, colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Night)) { Text("Start Hey Shuttu") }
                 OutlinedButton({ app.wake(false) }) { Text("Stop") }
             }
+            OutlinedButton({ app.allowContacts() }) { Text("Allow contacts (for WhatsApp by name)") }
             OutlinedButton({ app.appSettings() }) { Text("App permissions") }
         } }
         item { Text("SHUTTU AI  •  V1 REDESIGN PREVIEW", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 12.dp)) }

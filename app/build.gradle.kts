@@ -10,9 +10,9 @@ android {
         applicationId = "com.shuttu.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
+        versionCode = 8
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        versionName = "0.7.0"
+        versionName = "0.8.0"
     }
     val store = System.getenv("SIGNING_STORE_FILE")
     if (store != null) {

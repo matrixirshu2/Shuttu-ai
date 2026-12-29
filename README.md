@@ -9,7 +9,10 @@ SHUTTU is an Android AI companion with voice conversation, a floating character,
 - **Language:** Malayalam, Manglish and English conversation direction.
 - **Interface:** premium dark companion home, clear conversation bubbles, voice-first composer, bottom navigation, redesigned personal space and settings.
 
-## Status (0.7)
+## Status (0.8)
+
+New, untested on a phone: play a song (YouTube Music, else YouTube), WhatsApp message drafting (you press Send),
+research with Google Search. All need the API key.
 
 **Tested (automated unit tests only, no physical device):** tap gestures, voice handoff, app-name detection and matching,
 launch order and result, emotion-to-voice mapping, speech interruption, conversation continuation, audio mouth levels, command parsing.

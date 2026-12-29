@@ -173,6 +173,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    fun allowContacts() = requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 8)
+
     fun testVoice() {
         WakeService.pause()
         conversation.end()
