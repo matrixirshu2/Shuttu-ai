@@ -1,0 +1,145 @@
+package com.shuttu.ai.brain
+
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import com.shuttu.ai.character.Mood
+import com.shuttu.ai.data.Reminders
+import com.shuttu.ai.data.Store
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class Answer(val text: String, val mood: Mood = Mood.HAPPY)
+
+class Brain(private val context: Context) {
+    private val store = Store(context)
+
+    private fun stamp(t: Long) = SimpleDateFormat("EEE d MMM, h:mm a", Locale.ENGLISH).format(Date(t))
+
+    private fun open(name: String): Answer {
+        val pm = context.packageManager
+        val intent = if (name == "settings") Intent(Settings.ACTION_SETTINGS) else {
+            val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            fun label(i: Int) = apps[i].loadLabel(pm).toString().lowercase()
+            val i = apps.indices.firstOrNull { label(it) == name }
+                ?: apps.indices.firstOrNull { name.length > 2 && name in label(it) }
+                ?: return Answer("\"$name\" ഈ ഫോണിൽ കണ്ടില്ല. I couldn't find that app.", Mood.SAD)
+            pm.getLaunchIntentForPackage(apps[i].activityInfo.packageName)
+                ?: return Answer("I can't open $name.", Mood.SAD)
+        }
+        return runCatching {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Answer("ശരി! Opening $name.", Mood.TASK_DONE)
+        }.getOrDefault(Answer("Android didn't let me open $name.", Mood.SAD))
+    }
+
+    private fun remind(text: String, time: Long): Answer {
+        Reminders.add(context, text, time)
+        return Answer("Reminder set: ${stamp(time)}", Mood.TASK_DONE)
+    }
+
+    private fun keep(list: String, value: String): Answer {
+        if (value.isBlank()) return Answer("What should I save?", Mood.THINKING)
+        if (Commands.isSecret(value)) return Answer("Passwords and ID numbers I won't save.", Mood.SURPRISED)
+        if (list == "memory" && !store.memoryOn) return Answer("Memory is turned off in Settings.", Mood.IDLE)
+        store.add(list, value)
+        return Answer("Saved to $list ✅", Mood.TASK_DONE)
+    }
+
+    /** Commands that work without internet. Returns null for general talk. */
+    private fun local(input: String): Answer? {
+        val s = input.trim()
+        val low = s.lowercase()
+        Commands.appName(s)?.let { return open(it) }
+        if ("remind" in low || "ഓർമ്മിപ്പിക്ക" in s) {
+            return Commands.reminderTime(s)?.let { remind(s, it) }
+                ?: if (store.apiKey.isBlank()) Answer("When? Try: remind me in 10 minutes to call.", Mood.THINKING) else null
+        }
+        fun after(prefix: String) = if (low.startsWith(prefix)) s.substring(prefix.length).trim() else null
+        after("remember ")?.let { return keep("memory", it) }
+        after("note ")?.let { return keep("notes", it) }
+        after("task ")?.let { return keep("tasks", it) }
+        after("buy ")?.let { return keep("shopping", it) }
+        return null
+    }
+
+    suspend fun reply(input: String, history: List<Pair<Boolean, String>>): Answer = withContext(Dispatchers.IO) {
+        local(input) ?: if (store.apiKey.isBlank()) offline(input) else
+            runCatching { online(input, history) }.getOrElse {
+                Answer("Online AI failed (${it.message}). Offline commands still work.", Mood.SAD)
+            }
+    }
+
+    private fun offline(input: String): Answer {
+        val s = input.lowercase()
+        return when {
+            listOf("sad", "mood sheriyalla", "vishamam", "വിഷമം").any { it in s } ->
+                Answer("അയ്യോ! എന്തുപറ്റി? പറയൂ, ഞാൻ കേൾക്കാം.", Mood.SAD)
+            listOf("happy", "santhosham", "സന്തോഷം").any { it in s } -> Answer("അടിപൊളി! 🎉", Mood.LAUGHING)
+            listOf("hi", "hello", "hey", "ഹായ്").any { s.startsWith(it) } ->
+                Answer("ഹായ്! എന്താണ് ഞാൻ ചെയ്തുതരേണ്ടത്?", Mood.HAPPY)
+            else -> Answer("Add your AI key in Settings for chat. Offline: open app, remind, remember, note, task, buy.", Mood.THINKING)
+        }
+    }
+
+    private fun online(input: String, history: List<Pair<Boolean, String>>): Answer {
+        val memory = if (store.memoryOn) store.list("memory").joinToString("; ") { it.text } else ""
+        val lists = listOf("reminders", "tasks", "shopping", "notes").joinToString("\n") { n ->
+            "$n: " + store.list(n).joinToString("; ") { if (it.time > 0) "${it.text} @ ${stamp(it.time)}" else it.text }
+        }
+        val now = SimpleDateFormat("yyyy-MM-dd'T'HH:mm EEEE", Locale.ENGLISH).format(Date())
+        val system = """You are Shuttu, a cute, friendly AI helper in an Android app. You are an AI; never claim human feelings.
+Reply briefly in the user's language (Malayalam, Manglish or English). Emotions you read are guesses.
+Now: $now. User memory: $memory
+$lists
+Answer ONLY with JSON: {"reply":"..","mood":"one of ${Mood.entries.joinToString()}","action":"none|open_app|reminder|note|task|shopping|memory","value":"app name in English, or the text to save","time":"yyyy-MM-ddTHH:mm for reminder"}
+Use an action only when the user's latest message asks for it. You cannot send messages, pay or delete."""
+        fun turn(user: Boolean, text: String) = JSONObject()
+            .put("role", if (user) "user" else "model")
+            .put("parts", JSONArray().put(JSONObject().put("text", text)))
+        val contents = JSONArray()
+        history.takeLast(8).forEach { contents.put(turn(it.first, it.second)) }
+        contents.put(turn(true, input))
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+            .put("contents", contents)
+            .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+
+        val con = URL("https://generativelanguage.googleapis.com/v1beta/models/${store.model}:generateContent")
+            .openConnection() as HttpURLConnection
+        con.requestMethod = "POST"
+        con.connectTimeout = 15_000
+        con.readTimeout = 30_000
+        con.doOutput = true
+        con.setRequestProperty("Content-Type", "application/json")
+        con.setRequestProperty("x-goog-api-key", store.apiKey)
+        con.outputStream.use { it.write(body.toString().toByteArray()) }
+        if (con.responseCode != 200) error("HTTP ${con.responseCode}; check key, model and internet")
+        val parts = JSONObject(con.inputStream.bufferedReader().readText())
+            .getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+        val raw = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }
+        val j = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
+        val mood = Mood.entries.firstOrNull { it.name == j.optString("mood") } ?: Mood.HAPPY
+        val value = j.optString("value")
+        val done = when (j.optString("action")) {
+            "open_app" -> open(value.lowercase())
+            "reminder" -> runCatching {
+                remind(value, SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ENGLISH).parse(j.getString("time"))!!.time)
+            }.getOrDefault(Answer("I didn't get the time. Please say it again.", Mood.THINKING))
+            "note" -> keep("notes", value)
+            "task" -> keep("tasks", value)
+            "shopping" -> keep("shopping", value)
+            "memory" -> keep("memory", value)
+            else -> null
+        }
+        return if (done == null) Answer(j.getString("reply"), mood)
+        else Answer(j.getString("reply") + "\n" + done.text, done.mood)
+    }
+}

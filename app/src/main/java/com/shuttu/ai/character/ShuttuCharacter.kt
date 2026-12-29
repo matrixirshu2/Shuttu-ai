@@ -32,7 +32,7 @@ fun ShuttuCharacter(mood: Mood, modifier: Modifier = Modifier) {
     Canvas(modifier) { drawShuttu(mood, phase) }
 }
 
-private fun DrawScope.drawShuttu(mood: Mood, t: Float) {
+internal fun DrawScope.drawShuttu(mood: Mood, t: Float) {
     val u = size.minDimension / 200f
     val wave = sin(t * 2 * PI).toFloat()
     val fast = sin(t * 8 * PI).toFloat()
