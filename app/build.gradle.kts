@@ -10,9 +10,19 @@ android {
         applicationId = "com.shuttu.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
+        versionCode = 7
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        versionName = "0.6.0"
+        versionName = "0.7.0"
+    }
+    val store = System.getenv("SIGNING_STORE_FILE")
+    if (store != null) {
+        signingConfigs.create("release") {
+            storeFile = file(store)
+            storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+            keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+            keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

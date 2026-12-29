@@ -17,6 +17,9 @@ import com.shuttu.ai.data.Store
 import com.shuttu.ai.overlay.OverlayService
 import com.shuttu.ai.ui.HomeScreen
 import com.shuttu.ai.voice.Voice
+import com.shuttu.ai.voice.Conversation
+import com.shuttu.ai.voice.Handoff
+import com.shuttu.ai.brain.Emotion
 import com.shuttu.ai.voice.WakeService
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -29,7 +32,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var brain: Brain
     private lateinit var voice: Voice
     private val scope = MainScope()
-    private var talking = false
+    private val conversation = Conversation()
+    private val handoff = Handoff()
     private var visible = false
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -40,7 +44,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
-        brain = Brain(applicationContext)
+        brain = Brain(applicationContext) { mood = it }
         voice = Voice(applicationContext) { speaking, finished ->
             runOnUiThread {
                 if (speaking) show(Mood.TALKING) else if (mood == Mood.TALKING) show(Mood.IDLE)
@@ -59,15 +63,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(i: Intent) {
-        if (i.getBooleanExtra("wake", false)) {
-            i.removeExtra("wake")
-            window.decorView.postDelayed({ greet() }, 700)
+        for (kind in listOf("wake", "listen")) if (i.getBooleanExtra(kind, false)) {
+            i.removeExtra(kind)
+            handoff.request(kind)
         }
-        // Wait until the window has focus before using the microphone.
-        if (i.getBooleanExtra("listen", false)) {
-            i.removeExtra("listen")
-            window.decorView.postDelayed({ listen() }, 500)
+        startPendingVoice()
+    }
+
+    /** The microphone only works once this window is in front. */
+    private fun startPendingVoice() {
+        when (handoff.take(hasWindowFocus())) {
+            "wake" -> greet()
+            "listen" -> listen()
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) startPendingVoice()
     }
 
     fun listen() {
@@ -77,23 +90,23 @@ class MainActivity : ComponentActivity() {
         }
         WakeService.pause()
         show(Mood.LISTENING)
-        voice.listen(store.malayalam, { talking = true; answer(it) }, {
-            if (talking) show(Mood.IDLE) else { say(it); show(Mood.SAD) }
-            talking = false
+        voice.listen(store.malayalam, { conversation.voiceInput(it); answer(it) }, {
+            if (conversation.active) show(Mood.IDLE) else { say(it); show(Mood.SAD) }
+            conversation.end()
             WakeService.resume()
         })
     }
 
     private fun greet() {
         val hello = "ഹായ്! എന്താണ് ഞാൻ ചെയ്തുതരേണ്ടത്?"
-        talking = true
+        conversation.voiceInput(hello)
         say(hello)
-        if (!voice.speak(hello)) listen()
+        if (!voice.speak(hello, Emotion.CARING)) listen()
     }
 
     /** After speaking: keep the voice conversation going, or go back to the wake word. */
     private fun next() {
-        if (talking && visible) listen() else WakeService.resume()
+        if (conversation.listenAgain(visible)) listen() else WakeService.resume()
     }
 
     private fun show(m: Mood) {
@@ -106,13 +119,13 @@ class MainActivity : ComponentActivity() {
     }
 
     fun send(text: String) {
-        talking = false
+        conversation.end()
+        voice.stop()
         answer(text)
     }
 
     private fun answer(text: String) {
         if (text.isBlank()) return
-        if (text.trim().lowercase() in listOf("stop", "bye", "മതി", "nirthu")) talking = false
         WakeService.pause()
         val history = chat.toList()
         chat.add(true to text)
@@ -121,7 +134,7 @@ class MainActivity : ComponentActivity() {
             val a = brain.reply(text, history)
             say(a.text)
             show(a.mood)
-            if (!voice.speak(a.text)) next()
+            if (!voice.speak(a.text, a.emotion)) next()
             if (!com.shuttu.ai.brain.Commands.isSecret(text)) {
                 store.add("history", text, 1)
                 store.add("history", a.text, 0)
@@ -158,6 +171,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         visible = false
         super.onStop()
+    }
+
+    fun testVoice() {
+        WakeService.pause()
+        conversation.end()
+        if (!voice.speak("ഹായ്! ഞാൻ ഷട്ടു. Nice to meet you!", Emotion.HAPPY)) WakeService.resume()
     }
 
     fun clearHistory() {

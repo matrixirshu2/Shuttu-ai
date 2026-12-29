@@ -10,6 +10,7 @@ import com.shuttu.ai.overlay.OverlayService
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,30 +20,41 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class Answer(val text: String, val mood: Mood = Mood.HAPPY)
+data class Answer(
+    val text: String,
+    val mood: Mood = Mood.HAPPY,
+    val emotion: Emotion = Emotion.of(mood),
+    val action: String = "none",
+    val succeeded: Boolean = true
+) {
+    val voiceStyle get() = emotion.voiceStyle
+}
 
-class Brain(private val context: Context) {
+class Brain(private val context: Context, private val onStage: (Mood) -> Unit = {}) {
     private val store = Store(context)
 
     private fun stamp(t: Long) = SimpleDateFormat("EEE d MMM, h:mm a", Locale.ENGLISH).format(Date(t))
 
-    private fun open(name: String): Answer {
+    private suspend fun stage(mood: Mood) = withContext(Dispatchers.Main) {
+        onStage(mood)
+        OverlayService.instance?.perform(mood)
+        delay(if (mood == Mood.RUNNING) 700L else if (mood == Mood.TASK_DONE) 0L else 450L)
+    }
+
+    private suspend fun open(name: String): Answer {
         val pm = context.packageManager
         val intent = if (name == "settings") Intent(Settings.ACTION_SETTINGS) else {
             val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            fun label(i: Int) = apps[i].loadLabel(pm).toString().lowercase()
-            val i = apps.indices.firstOrNull { label(it) == name }
-                ?: apps.indices.firstOrNull { name.length > 2 && name in label(it) }
-                ?: return Answer("\"$name\" ഈ ഫോണിൽ കണ്ടില്ല. I couldn't find that app.", Mood.SAD)
-            pm.getLaunchIntentForPackage(apps[i].activityInfo.packageName)
-                ?: return Answer("I can't open $name.", Mood.SAD)
+            val i = AppMatcher.find(name, apps.map { it.loadLabel(pm).toString() })
+            i?.let { pm.getLaunchIntentForPackage(apps[it].activityInfo.packageName) }
+                ?: return Answer("I couldn't find $name on this phone.", Mood.SAD, action = "open_app", succeeded = false)
         }
+        val ok = launchWithAnimation({ stage(it) }) {
+            runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        }
+        if (!ok) return Answer("Android didn't let me open $name.", Mood.SAD, action = "open_app", succeeded = false)
         store.prefs.edit().putInt("use:$name", store.prefs.getInt("use:$name", 0) + 1).apply()
-        android.os.Handler(android.os.Looper.getMainLooper()).post { OverlayService.instance?.run() }
-        return runCatching {
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            Answer("ശരി! Opening $name.", Mood.TASK_DONE)
-        }.getOrDefault(Answer("Android didn't let me open $name.", Mood.SAD))
+        return Answer("ശരി! Opening $name.", Mood.TASK_DONE, action = "open_app")
     }
 
     private fun remind(text: String, time: Long): Answer {
@@ -74,7 +86,7 @@ class Brain(private val context: Context) {
         .sortedByDescending { it.value as Int }.take(5).joinToString { it.key.removePrefix("use:") }
 
     /** Commands that work without internet. Returns null for general talk. */
-    private fun local(input: String): Answer? {
+    private suspend fun local(input: String): Answer? {
         val s = input.trim()
         val low = s.lowercase()
         Commands.control(s)?.let { return control(it) }
@@ -110,7 +122,7 @@ class Brain(private val context: Context) {
         }
     }
 
-    private fun online(input: String, history: List<Pair<Boolean, String>>): Answer {
+    private suspend fun online(input: String, history: List<Pair<Boolean, String>>): Answer {
         val memory = if (store.memoryOn) store.list("memory").joinToString("; ") { it.text } else ""
         val lists = listOf("reminders", "tasks", "shopping", "notes").joinToString("\n") { n ->
             "$n: " + store.list(n).joinToString("; ") { if (it.time > 0) "${it.text} @ ${stamp(it.time)}" else it.text }
@@ -121,7 +133,7 @@ Reply briefly in the user's language (Malayalam, Manglish or English). Emotions 
 Now: $now. User memory: $memory
 Frequently opened apps: ${if (store.memoryOn) frequent() else ""}
 $lists
-Answer ONLY with JSON: {"reply":"..","mood":"one of ${Mood.entries.joinToString()}","action":"none|control|open_app|reminder|note|task|shopping|memory","value":"app name in English, the text to save, or for control: home","time":"yyyy-MM-ddTHH:mm for reminder"}
+Answer ONLY with JSON: {"reply":"..","emotion":"one of ${Emotion.entries.joinToString()}","action":"none|control|open_app|reminder|note|task|shopping|memory","value":"app name in English, the text to save, or for control: home","time":"yyyy-MM-ddTHH:mm for reminder"}
 Use an action only when the user's latest message asks for it. You cannot send messages, pay or delete."""
         fun turn(user: Boolean, text: String) = JSONObject()
             .put("role", if (user) "user" else "model")
@@ -139,7 +151,7 @@ Use an action only when the user's latest message asks for it. You cannot send m
             .getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
         val raw = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }
         val j = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
-        val mood = Mood.entries.firstOrNull { it.name == j.optString("mood") } ?: Mood.HAPPY
+        val emotion = Emotion.parse(j.optString("emotion"))
         val value = j.optString("value")
         val done = when (j.optString("action")) {
             "control" -> control(value)
@@ -153,8 +165,8 @@ Use an action only when the user's latest message asks for it. You cannot send m
             "memory" -> keep("memory", value)
             else -> null
         }
-        return if (done == null) Answer(j.getString("reply"), mood)
-        else Answer(j.getString("reply") + "\n" + done.text, done.mood)
+        return if (done == null) Answer(j.getString("reply"), emotion.mood, emotion)
+        else done.copy(text = if (done.succeeded) j.getString("reply") + "\n" + done.text else done.text)
     }
 
     /** Tries the chosen model, then backups, when a server is busy or slow. */

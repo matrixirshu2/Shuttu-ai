@@ -48,6 +48,19 @@ class Store(context: Context) {
         get() = prefs.getString("model", "gemini-3.5-flash-lite")!!
         set(v) = prefs.edit().putString("model", v.trim()).apply()
 
+    var neuralVoice: Boolean
+        get() = prefs.getBoolean("neural", true)
+        set(v) = prefs.edit().putBoolean("neural", v).apply()
+    var voiceModel: String
+        get() = prefs.getString("voiceModel", "gemini-3.8-flash-lite-tts")!!
+        set(v) = prefs.edit().putString("voiceModel", v.trim()).apply()
+    var voiceName: String
+        get() = prefs.getString("voiceName", "Leda")!!
+        set(v) = prefs.edit().putString("voiceName", v).apply()
+    var voiceStatus: String
+        get() = prefs.getString("voiceStatus", "Neural voice not tested yet")!!
+        set(v) = prefs.edit().putString("voiceStatus", v).apply()
+
     private fun secret(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey("shuttu", null) as? SecretKey)?.let { return it }

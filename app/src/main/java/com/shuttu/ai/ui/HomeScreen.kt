@@ -56,7 +56,7 @@ fun HomeScreen(app: MainActivity) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF68DDAA)))
                             Spacer(Modifier.width(7.dp))
-                            Text("READY", color = Color(0xFFB9EED7), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(if (app.mood == com.shuttu.ai.character.Mood.LISTENING) "MIC ON" else "READY", color = Color(0xFFB9EED7), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -201,9 +201,23 @@ private fun SettingsTab(app: MainActivity) {
     var ml by remember { mutableStateOf(app.store.malayalam) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("PREFERENCES", color = Cyan, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold); Text("Make Shuttu yours.", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-        item { SettingCard("Voice", "Female voice preference • device TTS availability may vary") {
-            Text("SHUTTU VOICE", color = Lavender, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text("Female · Natural pace · Malayalam + English", fontSize = 13.sp)
+        item { SettingCard("Voice", "Gemini neural voice, with the phone voice as backup. It uses the API key below.") {
+            var neural by remember { mutableStateOf(app.store.neuralVoice) }
+            var name by remember { mutableStateOf(app.store.voiceName) }
+            var tts by remember { mutableStateOf(app.store.voiceModel) }
+            var status by remember { mutableStateOf(app.store.voiceStatus) }
+            Toggle("Neural expressive voice", neural) { neural = it; app.store.neuralVoice = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Leda", "Kore", "Aoede").forEach { v ->
+                    FilterChip(selected = name == v, onClick = { name = v; app.store.voiceName = v }, label = { Text(v) })
+                }
+            }
+            OutlinedTextField(tts, { tts = it; app.store.voiceModel = it }, Modifier.fillMaxWidth(), label = { Text("Voice model") })
+            Row {
+                Button({ app.testVoice() }) { Text("Test voice") }
+                TextButton({ status = app.store.voiceStatus }) { Text("Check result") }
+            }
+            Text(status, color = Muted, fontSize = 11.sp)
         } }
         item { SettingCard("Language", "Choose the speech recognition language") { Toggle("Malayalam (off = English)", ml) { ml = it; app.store.malayalam = it } } }
         item { SettingCard("AI connection", if (saved) "API key saved securely on this device" else "Offline commands are available without a key") {
@@ -216,7 +230,7 @@ private fun SettingsTab(app: MainActivity) {
         } }
         item { SettingCard("Memory & privacy", "Control what Shuttu remembers") {
             Toggle("Memory", memory) { memory = it; app.store.memoryOn = it }
-            Text("Your microphone is used when you tap Talk or enable the wake word. With an AI key, messages and enabled memory are sent to Google to generate replies.", color = Muted, fontSize = 11.sp)
+            Text("Your microphone is used when you tap Talk or enable the wake word. With an AI key, messages, enabled memory and reply text are sent to Google to generate replies and speech.", color = Muted, fontSize = 11.sp)
             OutlinedButton({ app.clearHistory() }) { Text("Clear conversation history") }
         } }
         item { SettingCard("Wake word & permissions", "Hands-free access and floating companion") {

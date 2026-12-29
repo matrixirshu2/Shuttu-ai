@@ -24,6 +24,9 @@ private val Pearl = Color(0xFFF2F8FA)
 private val Aqua = Color(0xFF71E6E4)
 private val Deep = Color(0xFF102337)
 
+/** Loudness of the audio now playing, or -1 when it isn't known. */
+object Mouth { var level by mutableFloatStateOf(-1f) }
+
 /** Glossy, animated 2.5D mascot renderer. The same character is used in the app and floating overlay. */
 @Composable
 fun ShuttuCharacter(mood: Mood, modifier: Modifier = Modifier) {
@@ -98,7 +101,7 @@ internal fun DrawScope.drawShuttu(mood: Mood, t: Float) {
         }
 
         when (mood) {
-            Mood.TALKING -> drawRoundRect(Aqua, p(91f, 99f), Size(18 * u, (4f + abs(fast) * 9f) * u), CornerRadius(7 * u))
+            Mood.TALKING -> drawRoundRect(Aqua, p(91f, 99f), Size(18 * u, (3f + (if (Mouth.level >= 0f) Mouth.level * 12f else abs(fast) * 9f)) * u), CornerRadius(7 * u))
             Mood.LAUGHING -> drawArc(Aqua, 0f, 180f, true, p(88f, 93f), Size(24 * u, 15 * u))
             Mood.SURPRISED -> drawCircle(Aqua, 5 * u, p(100f, 103f))
             Mood.SAD -> drawArc(Aqua, 200f, 140f, false, p(88f, 98f), Size(24 * u, 15 * u), style = Stroke(2.5f * u, cap = StrokeCap.Round))

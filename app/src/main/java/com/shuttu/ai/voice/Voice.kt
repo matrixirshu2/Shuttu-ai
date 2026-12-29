@@ -10,6 +10,13 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice as TtsVoice
 import java.util.Locale
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import com.shuttu.ai.brain.Emotion
+import com.shuttu.ai.character.Mouth
+import com.shuttu.ai.data.Store
+import java.io.File
 
 /**
  * Speech input and output for SHUTTU.
@@ -20,6 +27,10 @@ class Voice(private val context: Context, private val onSpeaking: (speaking: Boo
     private var ready = false
     private lateinit var tts: TextToSpeech
     private var recognizer: SpeechRecognizer? = null
+    private var player: MediaPlayer? = null
+    private val store = Store(context)
+    private val main = Handler(Looper.getMainLooper())
+    private val gate = SpeechGate()
 
     init {
         tts = TextToSpeech(context) { status ->
@@ -54,7 +65,66 @@ class Voice(private val context: Context, private val onSpeaking: (speaking: Boo
         tts.setSpeechRate(0.94f)
     }
 
-    fun speak(text: String): Boolean {
+    /** Stops any speech at once, including audio still being generated. */
+    fun stop() {
+        gate.next()
+        player?.release()
+        player = null
+        Mouth.level = -1f
+        if (ready) tts.stop()
+    }
+
+    /** Neural voice when configured; the phone's voice is the fallback. */
+    fun speak(text: String, emotion: Emotion = Emotion.CARING): Boolean {
+        stop()
+        if (!store.neuralVoice || store.apiKey.isBlank()) return speakOnPhone(text)
+        val token = gate.next()
+        Thread {
+            val result = runCatching { Neural.synthesize(store, text, emotion.voiceStyle) }
+            main.post {
+                if (!gate.isCurrent(token)) return@post
+                result.mapCatching { play(it, token) }
+                    .onSuccess { store.voiceStatus = "Neural voice played" }
+                    .onFailure {
+                        store.voiceStatus = "Phone voice used (${it.message})"
+                        if (!speakOnPhone(text)) onSpeaking(false, true)
+                    }
+            }
+        }.start()
+        return true
+    }
+
+    private fun play(wav: ByteArray, token: Int) {
+        val file = File(context.cacheDir, "speech.wav").apply { writeBytes(wav) }
+        val levels = Audio.levels(wav)
+        val p = MediaPlayer()
+        try {
+            p.setDataSource(file.absolutePath)
+            p.prepare()
+        } catch (e: Exception) {
+            p.release()
+            throw e
+        }
+        fun done() {
+            if (!gate.isCurrent(token)) return
+            stop()
+            onSpeaking(false, true)
+        }
+        p.setOnCompletionListener { done() }
+        p.setOnErrorListener { _, _, _ -> done(); true }
+        player = p
+        p.start()
+        onSpeaking(true, false)
+        main.post(object : Runnable {
+            override fun run() {
+                if (!gate.isCurrent(token)) return
+                Mouth.level = levels.getOrElse(p.currentPosition / 50) { 0f }
+                main.postDelayed(this, 50)
+            }
+        })
+    }
+
+    private fun speakOnPhone(text: String): Boolean {
         if (!ready) return false
         val ml = text.any { it in '\u0D00'..'\u0D7F' }
         configureVoice(if (ml) "ml-IN" else "en-IN")
@@ -62,7 +132,7 @@ class Voice(private val context: Context, private val onSpeaking: (speaking: Boo
     }
 
     fun listen(malayalam: Boolean, onText: (String) -> Unit, onFail: (String) -> Unit, retry: Boolean = true) {
-        tts.stop()
+        stop()
         if (!SpeechRecognizer.isRecognitionAvailable(context)) return onFail("No speech service on this phone.")
         recognizer?.destroy()
         recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
@@ -93,7 +163,8 @@ class Voice(private val context: Context, private val onSpeaking: (speaking: Boo
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .apply {
                     if (malayalam) {
-                        // Prefer Malayalam but leave the actual language choice to compatible recognizers.
+                        // Ask for Malayalam; many recognizers ignore the preference extra alone.
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ml-IN")
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ml-IN")
                     } else {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
@@ -104,6 +175,7 @@ class Voice(private val context: Context, private val onSpeaking: (speaking: Boo
     }
 
     fun close() {
+        stop()
         recognizer?.destroy()
         tts.shutdown()
     }

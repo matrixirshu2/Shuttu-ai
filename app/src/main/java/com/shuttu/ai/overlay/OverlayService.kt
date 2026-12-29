@@ -38,7 +38,7 @@ private class ShuttuView(context: Context) : View(context) {
 /** Drag to move, tap to talk, hold to hide. */
 class OverlayService : Service() {
     private var view: ShuttuView? = null
-    private var panel: ChatPanel? = null
+    private var home: Pair<Int, Int>? = null
 
     companion object { var instance: OverlayService? = null }
 
@@ -71,7 +71,7 @@ class OverlayService : Service() {
         val prefs = Store(this).prefs
         val size = (96 * resources.displayMetrics.density).toInt()
         val params = WindowManager.LayoutParams(
-            size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            prefs.getInt("size", size), prefs.getInt("size", size), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -85,9 +85,9 @@ class OverlayService : Service() {
         var downY = 0f
         var moved = false
         var lastTap = 0L
-        val chat = ChatPanel(this) { v.mood = it }
-        panel = chat
-        val open = Runnable { if (chat.isOpen) chat.close() else chat.open() }
+        val open = Runnable {
+            startActivity(Intent(this, MainActivity::class.java).putExtra("listen", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         val hide = Runnable { stopSelf() }
         v.setOnTouchListener { _, e ->
@@ -115,13 +115,13 @@ class OverlayService : Service() {
                         wm.updateViewLayout(v, params)
                         prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
                     } else if (e.action == MotionEvent.ACTION_UP) {
-                        if (e.eventTime - lastTap < 300) {
+                        if (Gestures.onRelease(false, e.eventTime - lastTap) == Gesture.RESIZE) {
                             v.removeCallbacks(open)
-                            val small = params.width == size
-                            params.width = if (small) size / 2 else size
+                            params.width = if (params.width == size) size / 2 else size
                             params.height = params.width
                             wm.updateViewLayout(v, params)
-                        } else v.postDelayed(open, 300)
+                            prefs.edit().putInt("size", params.width).apply()
+                        } else v.postDelayed(open, Gestures.DOUBLE_TAP_MS)
                         lastTap = e.eventTime
                     }
                 }
@@ -135,29 +135,49 @@ class OverlayService : Service() {
 
     fun show(mood: Mood) { view?.mood = mood }
 
-    /** Runs across the screen while an app is being opened. */
-    fun run() {
+    /** Plays one step of the app-opening animation. It approaches a spot, not the real icon. */
+    fun perform(mood: Mood) {
         val v = view ?: return
+        v.mood = mood
         val wm = getSystemService(WindowManager::class.java)
         val params = v.layoutParams as WindowManager.LayoutParams
-        val home = params.x
-        val far = resources.displayMetrics.widthPixels / 2 - params.width / 2
-        v.mood = Mood.RUNNING
-        ValueAnimator.ofInt(home, far, home).apply {
-            duration = 1200
-            addUpdateListener {
-                if (view === v) { params.x = it.animatedValue as Int; wm.updateViewLayout(v, params) }
+        val d = resources.displayMetrics
+        fun move(toX: Int, toY: Int, ms: Long, lift: Int) {
+            val x = params.x
+            val y = params.y
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = ms
+                addUpdateListener {
+                    val t = it.animatedValue as Float
+                    if (view === v) {
+                        params.x = x + ((toX - x) * t).toInt()
+                        params.y = y + ((toY - y) * t).toInt() - (lift * 4 * t * (1 - t)).toInt()
+                        wm.updateViewLayout(v, params)
+                    }
+                }
+                start()
             }
-            start()
         }
-        v.postDelayed({ v.mood = Mood.TASK_DONE }, 1200)
+        val targetX = d.widthPixels / 2 - params.width / 2
+        val targetY = d.heightPixels * 2 / 3
+        when (mood) {
+            Mood.THINKING -> home = params.x to params.y
+            Mood.RUNNING -> move(targetX, targetY - params.height, 700, 0)
+            Mood.JUMPING -> {
+                move(targetX, targetY, 300, params.height)
+                v.postDelayed({
+                    v.animate().scaleX(1.2f).scaleY(0.75f).setDuration(70).withEndAction {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(80)
+                    }
+                }, 300)
+            }
+            else -> v.postDelayed({ home?.let { move(it.first, it.second, 400, 0) }; v.mood = Mood.IDLE }, 900)
+        }
     }
 
     override fun onDestroy() {
         view?.let { getSystemService(WindowManager::class.java).removeView(it) }
         view = null
-        panel?.destroy()
-        panel = null
         instance = null
         super.onDestroy()
     }

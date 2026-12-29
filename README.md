@@ -9,21 +9,28 @@ SHUTTU is an Android AI companion with voice conversation, a floating character,
 - **Language:** Malayalam, Manglish and English conversation direction.
 - **Interface:** premium dark companion home, clear conversation bubbles, voice-first composer, bottom navigation, redesigned personal space and settings.
 
-## Current implementation status
+## Status (0.7)
 
-### Updated on the redesign branch
-- Rebuilt the Jetpack Compose home screen and navigation visual system.
-- Restyled chat, reminders/tasks/shopping/notes/memory, and settings surfaces.
-- Replaced the old mascot drawing with a pearl-shell, glass-face, teal-accent companion and mood animation.
-- Removed the old exaggerated 1.5x TTS pitch. SHUTTU now prefers a female installed TTS voice when the Android engine exposes one, and uses a gentler rate and pitch.
-- Added a mixed-language recognition preference: Malayalam is the preferred language while the speech recognizer can auto-select; English-only remains selectable.
+**Tested (automated unit tests only, no physical device):** tap gestures, voice handoff, app-name detection and matching,
+launch order and result, emotion-to-voice mapping, speech interruption, conversation continuation, audio mouth levels, command parsing.
 
-### Still required before calling V1 complete
-- A genuine 3D model file (.glb/.gltf) and a runtime renderer. The current mascot is a 2.5D Canvas illustration, not a true 3D model.
-- Device testing of female voice availability for both Malayalam and English. Android TTS engines do not guarantee a female voice for every locale.
-- Live test of multilingual recognition (Malayalam, Manglish and English) on the target phone.
-- Streaming AI responses, proper persistent Room database, secure backend/proxy for AI requests, and release signing.
-- End-to-end testing of floating overlay, wake word, reminders, app launching, permissions and lifecycle.
+**Implemented, awaiting device testing:** tap floating Shuttu to talk (no overlay text box), run/jump/bounce then real app launch,
+listening again after replies, wake word, overlay, reminders and lists.
+
+**Needs your API key (not yet verified with a live key):** AI replies, Gemini neural voice (falls back to the phone voice).
+
+**Not done:** true 3D model, streaming, Room, backend.
+
+**Limits:** Android does not give other apps' icon positions, so Shuttu animates to a spot on screen.
+After opening another app, listening does not restart by itself; tap Shuttu or say "Hey Shuttu".
+
+## Voice provider setup
+Settings > AI connection: save your Gemini key. Settings > Voice: keep "Neural expressive voice" on, pick Leda, Kore or Aoede,
+tap Test voice, wait, then Check result. Free-tier limits apply.
+
+## Signed release APK
+Add repository secrets SIGNING_KEYSTORE_BASE64, SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD.
+Never commit the keystore.
 
 ## Build and install
 
