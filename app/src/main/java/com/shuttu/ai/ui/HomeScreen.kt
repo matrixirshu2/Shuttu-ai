@@ -70,7 +70,24 @@ private fun Lists(app: MainActivity) {
     var editing by remember { mutableStateOf<Pair<String, Item>?>(null) }
     val names = listOf("reminders", "tasks", "shopping", "notes", "memory")
     val data = remember(version) { names.map { it to app.store.list(it) } }
+    val recorder = remember { com.shuttu.ai.voice.Recorder(app) }
+    var recording by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { recorder.close() } }
+    val voiceNotes = remember(version, recording) { if (recording) emptyList() else recorder.notes() }
     LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Button({
+                if (recording) { recorder.stop(); recording = false }
+                else if (app.hasMic()) recording = recorder.start()
+            }) { Text(if (recording) "■ Stop recording" else "● Record voice note") }
+        }
+        items(voiceNotes) { file ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(DateFormat.getDateTimeInstance().format(Date(file.nameWithoutExtension.toLong())), Modifier.weight(1f))
+                TextButton({ recorder.play(file) }) { Text("Play") }
+                TextButton({ file.delete(); version++ }) { Text("Delete") }
+            }
+        }
         data.forEach { (name, list) ->
             item { Text(name.uppercase(), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium) }
             if (list.isEmpty()) item { Text("Empty") }
@@ -131,7 +148,7 @@ private fun SettingsTab(app: MainActivity) {
         item { OutlinedButton({ app.controlSettings() }) { Text("Enable phone controls (accessibility)") } }
         item { OutlinedButton({ app.clearHistory() }) { Text("Clear conversation history") } }
         item { OutlinedButton({ app.appSettings() }) { Text("Permissions") } }
-        item { Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.3") }
+        item { Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.4") }
     }
 }
 

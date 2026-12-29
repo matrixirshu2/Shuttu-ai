@@ -144,6 +144,12 @@ class MainActivity : ComponentActivity() {
         startForegroundService(service)
     }
 
+    fun hasMic(): Boolean {
+        val ok = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!ok) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7)
+        return ok
+    }
+
     fun controlSettings() = startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
     override fun onStart() {

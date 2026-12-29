@@ -38,6 +38,7 @@ private class ShuttuView(context: Context) : View(context) {
 /** Drag to move, tap to talk, hold to hide. */
 class OverlayService : Service() {
     private var view: ShuttuView? = null
+    private var panel: ChatPanel? = null
 
     companion object { var instance: OverlayService? = null }
 
@@ -84,9 +85,9 @@ class OverlayService : Service() {
         var downY = 0f
         var moved = false
         var lastTap = 0L
-        val open = Runnable {
-            startActivity(Intent(this, MainActivity::class.java).putExtra("listen", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        val chat = ChatPanel(this) { v.mood = it }
+        panel = chat
+        val open = Runnable { if (chat.isOpen) chat.close() else chat.open() }
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         val hide = Runnable { stopSelf() }
         v.setOnTouchListener { _, e ->
@@ -155,6 +156,8 @@ class OverlayService : Service() {
     override fun onDestroy() {
         view?.let { getSystemService(WindowManager::class.java).removeView(it) }
         view = null
+        panel?.destroy()
+        panel = null
         instance = null
         super.onDestroy()
     }

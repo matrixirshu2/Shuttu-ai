@@ -1,16 +1,15 @@
-# SHUTTU AI 0.3
+# SHUTTU AI 0.4
 
 ## Implemented, awaiting device testing
-Floating character (drag, edge snap, tap to talk, double-tap to shrink, hold to hide), "Hey Shuttu" wake word (on-device, Vosk),
+Floating character (drag, edge snap, tap for chat window, double-tap to shrink, hold to hide), "Hey Shuttu" wake word (on-device, Vosk),
 voice conversation, offline commands, app launching, phone controls (back, home, recents, notifications, scroll),
-reminders, tasks, shopping, notes (spoken notes are saved as text), editable memory.
+reminders, tasks, shopping, notes (text and audio), editable memory.
 
 ## Awaiting API key
 AI chat, natural Malayalam/Manglish understanding, emotional replies.
 
 ## Not implemented
-True 3D character, lip-sync, walking to the real app icon, chat window inside the overlay, audio voice notes,
-streaming replies, voice emotion, backend, Room database, modular structure, signed release APK.
+True 3D character, lip-sync, walking to the real app icon, streaming replies, voice emotion, backend, Room database, modular structure, signed release APK.
 
 ## Setup
 1. Actions > Build APK > latest run > download `shuttu-debug-apk`, unzip, uninstall the old app, install.
