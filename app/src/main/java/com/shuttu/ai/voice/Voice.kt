@@ -91,7 +91,14 @@ class Voice(private val context: Context, private val onSpeaking: (speaking: Boo
             })
             startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (malayalam) "ml-IN" else "en-IN")
+                .apply {
+                    if (malayalam) {
+                        // Prefer Malayalam but leave the actual language choice to compatible recognizers.
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ml-IN")
+                    } else {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                    }
+                }
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
         }
     }
