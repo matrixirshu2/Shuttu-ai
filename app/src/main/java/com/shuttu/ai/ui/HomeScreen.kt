@@ -57,8 +57,17 @@ private fun Talk(app: MainActivity) {
             OutlinedButton({ app.overlay(true) }) { Text("Float") }
             OutlinedButton({ app.overlay(false) }) { Text("Hide") }
         }
+        app.pendingWhatsApp?.let { p ->
+            AlertDialog(
+                onDismissRequest = { app.cancelWhatsApp() },
+                title = { Text("WhatsApp അയക്കണോ?") },
+                text = { Text("To: ${p.contact}\nMessage: ${p.message}\n\nConfirm ചെയ്താൽ WhatsApp തുറക്കും; Send നിങ്ങൾ തന്നെ tap ചെയ്യണം.") },
+                confirmButton = { TextButton({ app.confirmWhatsApp() }) { Text("Confirm — open WhatsApp") } },
+                dismissButton = { TextButton({ app.cancelWhatsApp() }) { Text("Cancel") } }
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Type here…") })
+            OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("പാട്ട് play / research / WhatsApp to Amma: …") })
             TextButton({ app.send(text); text = "" }) { Text("Send") }
         }
     }
@@ -147,7 +156,7 @@ private fun SettingsTab(app: MainActivity) {
         }
         item { OutlinedButton({ app.clearHistory() }) { Text("Clear conversation history") } }
         item { OutlinedButton({ app.appSettings() }) { Text("Permissions") } }
-        item { Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.6") }
+        item { Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.7.0") }
     }
 }
 

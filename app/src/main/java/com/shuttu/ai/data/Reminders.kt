@@ -8,7 +8,13 @@ import android.os.Build
 import com.shuttu.ai.MainActivity
 
 object Reminders {
-    fun add(c: Context, text: String, time: Long) = schedule(c, Store(c).add("reminders", text, time))
+    /** Saves then schedules. Returns true if an exact alarm was allowed. */
+    fun add(c: Context, text: String, time: Long): Boolean {
+        val item = Store(c).add("reminders", text, time)
+        schedule(c, item)
+        val am = c.getSystemService(AlarmManager::class.java)
+        return Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+    }
 
     fun schedule(c: Context, item: Item) {
         val am = c.getSystemService(AlarmManager::class.java)
@@ -49,6 +55,6 @@ class ReminderReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        if (i.action == Intent.ACTION_BOOT_COMPLETED) Store(c).list("reminders").forEach { Reminders.schedule(c, it) }
+        if (i.action == Intent.ACTION_BOOT_COMPLETED) Store(c).list("reminders").filter { it.time > System.currentTimeMillis() - 60_000 }.forEach { Reminders.schedule(c, it) }
     }
 }

@@ -2,7 +2,14 @@ package com.shuttu.ai.brain
 
 import android.content.Context
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.AlarmClock
+import android.provider.ContactsContract
 import android.provider.Settings
+import java.net.URLEncoder
+import java.util.Calendar
 import com.shuttu.ai.character.Mood
 import com.shuttu.ai.data.Reminders
 import com.shuttu.ai.data.Store
@@ -19,7 +26,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class Answer(val text: String, val mood: Mood = Mood.HAPPY)
+data class PendingWhatsApp(val contact: String, val message: String, val phone: String?)
+data class Answer(val text: String, val mood: Mood = Mood.HAPPY, val pendingWhatsApp: PendingWhatsApp? = null)
 
 class Brain(private val context: Context) {
     private val store = Store(context)
@@ -27,15 +35,31 @@ class Brain(private val context: Context) {
     private fun stamp(t: Long) = SimpleDateFormat("EEE d MMM, h:mm a", Locale.ENGLISH).format(Date(t))
 
     private fun open(name: String): Answer {
+        val known = mapOf(
+            "whatsapp" to "com.whatsapp", "youtube" to "com.google.android.youtube",
+            "chrome" to "com.android.chrome", "instagram" to "com.instagram.android",
+            "gmail" to "com.google.android.gm", "maps" to "com.google.android.apps.maps",
+            "telegram" to "org.telegram.messenger", "facebook" to "com.facebook.katana",
+            "spotify" to "com.spotify.music", "camera" to "com.android.camera2",
+            "photos" to "com.google.android.apps.photos", "gallery" to "com.google.android.apps.photos",
+            "clock" to "com.google.android.deskclock", "calculator" to "com.google.android.calculator"
+        )
         val pm = context.packageManager
-        val intent = if (name == "settings") Intent(Settings.ACTION_SETTINGS) else {
-            val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            fun label(i: Int) = apps[i].loadLabel(pm).toString().lowercase()
-            val i = apps.indices.firstOrNull { label(it) == name }
-                ?: apps.indices.firstOrNull { name.length > 2 && name in label(it) }
-                ?: return Answer("\"$name\" ഈ ഫോണിൽ കണ്ടില്ല. I couldn't find that app.", Mood.SAD)
-            pm.getLaunchIntentForPackage(apps[i].activityInfo.packageName)
-                ?: return Answer("I can't open $name.", Mood.SAD)
+        val intent = when (name) {
+            "settings" -> Intent(Settings.ACTION_SETTINGS)
+            "wifi" -> Intent(Settings.ACTION_WIFI_SETTINGS)
+            "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            "battery" -> Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            else -> known[name]?.let { pm.getLaunchIntentForPackage(it) } ?: run {
+                val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                fun label(i: Int) = apps[i].loadLabel(pm).toString().lowercase()
+                val i = apps.indices.firstOrNull { label(it) == name }
+                    ?: apps.indices.firstOrNull { label(it).startsWith(name) }
+                    ?: apps.indices.firstOrNull { name.length > 2 && name in label(it) }
+                    ?: return Answer("\"$name\" ഈ ഫോണിൽ കണ്ടില്ല. I couldn't find that app.", Mood.SAD)
+                pm.getLaunchIntentForPackage(apps[i].activityInfo.packageName)
+                    ?: return Answer("I can't open $name.", Mood.SAD)
+            }
         }
         store.prefs.edit().putInt("use:$name", store.prefs.getInt("use:$name", 0) + 1).apply()
         android.os.Handler(android.os.Looper.getMainLooper()).post { OverlayService.instance?.run() }
@@ -45,9 +69,73 @@ class Brain(private val context: Context) {
         }.getOrDefault(Answer("Android didn't let me open $name.", Mood.SAD))
     }
 
+    /** Opens YouTube search results. Android gives no playback confirmation, so we never claim it is playing. */
+    fun youtube(query: String): Answer {
+        if (query.isBlank()) return Answer("ഏത് പാട്ട്? Which song should I search on YouTube?", Mood.THINKING)
+        val url = "https://www.youtube.com/results?search_query=" + URLEncoder.encode(query, "UTF-8")
+        val app = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.google.android.youtube")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching { context.startActivity(app); true }.getOrDefault(false) ||
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }
+                .getOrDefault(false)
+        return if (opened) Answer("YouTube-ൽ \"$query\" search തുറന്നു. Playback തുടങ്ങിയോ എന്ന് Android എനിക്ക് verify ചെയ്യാൻ പറ്റില്ല — video tap ചെയ്ത് play ചെയ്യൂ.", Mood.TASK_DONE)
+        else Answer("YouTube തുറക്കാൻ പറ്റിയില്ല.", Mood.SAD)
+    }
+
+    private fun findPhone(contact: String): String? {
+        if (contact.isBlank()) return null
+        if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
+        return runCatching {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
+                arrayOf("%$contact%"), null
+            )?.use { c -> if (c.moveToFirst()) c.getString(0)?.filter { it.isDigit() || it == '+' } else null }
+        }.getOrNull()
+    }
+
+    /** Prepares a draft only. The UI must get the user's confirmation; WhatsApp still needs their Send tap. */
+    fun whatsappDraft(contact: String, message: String): Answer {
+        if (contact.isBlank() || message.isBlank())
+            return Answer("ആർക്കാണ്, എന്ത് message? Example: WhatsApp to Amma: ഞാൻ വരുന്നു", Mood.THINKING)
+        val phone = findPhone(contact)
+        val note = if (phone != null) "Contact കണ്ടെത്തി." else
+            "Contact number കിട്ടിയില്ല (Contacts permission ഇല്ലെങ്കിൽ Permissions-ൽ allow ചെയ്യൂ); WhatsApp-ൽ contact select ചെയ്യാം."
+        return Answer("WhatsApp draft ready — അയക്കണോ?\nTo: $contact\nMessage: $message\n$note\nഞാൻ auto-send ചെയ്യില്ല.",
+            Mood.THINKING, PendingWhatsApp(contact, message, phone))
+    }
+
+    fun openWhatsApp(p: PendingWhatsApp): Answer {
+        val intent = if (!p.phone.isNullOrBlank()) {
+            val digits = p.phone.filter { it.isDigit() }
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=" + URLEncoder.encode(p.message, "UTF-8")))
+        } else Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, p.message).setPackage("com.whatsapp")
+        return runCatching {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Answer("WhatsApp തുറന്നു, message ready. Send നിങ്ങൾ തന്നെ tap ചെയ്യൂ — ഞാൻ അയച്ചിട്ടില്ല.", Mood.TASK_DONE)
+        }.getOrDefault(Answer("WhatsApp തുറക്കാൻ പറ്റിയില്ല. Install ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ.", Mood.SAD))
+    }
+
+    private fun alarm(time: Long): Answer {
+        val cal = Calendar.getInstance().apply { timeInMillis = time }
+        val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, cal.get(Calendar.HOUR_OF_DAY))
+            .putExtra(AlarmClock.EXTRA_MINUTES, cal.get(Calendar.MINUTE))
+            .putExtra(AlarmClock.EXTRA_MESSAGE, "Shuttu alarm")
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching {
+            context.startActivity(intent)
+            Answer("Clock app-ൽ alarm ${stamp(time)} ready. അവിടെ Save/confirm ചെയ്യൂ.", Mood.TASK_DONE)
+        }.getOrDefault(Answer("Clock app തുറക്കാൻ പറ്റിയില്ല. Reminder ആയി set ചെയ്യാം: 'remind me at …'", Mood.SAD))
+    }
+
     private fun remind(text: String, time: Long): Answer {
-        Reminders.add(context, text, time)
-        return Answer("Reminder set: ${stamp(time)}", Mood.TASK_DONE)
+        val exact = Reminders.add(context, text, time)
+        val note = if (exact) "" else "\nExact alarm permission ഇല്ല, സമയം അല്പം മാറാം. Settings > Apps > SHUTTU > Alarms & reminders allow ചെയ്യൂ."
+        return Answer("Reminder save ചെയ്തു ✅ ${stamp(time)}$note", Mood.TASK_DONE)
     }
 
     private fun keep(list: String, value: String): Answer {
@@ -77,10 +165,17 @@ class Brain(private val context: Context) {
     private fun local(input: String): Answer? {
         val s = input.trim()
         val low = s.lowercase()
+        Commands.whatsapp(s)?.let { return whatsappDraft(it.contact, it.message) }
+        Commands.youtubeQuery(s)?.let { return youtube(it) }
+        Commands.settingsScreen(s)?.let { return open(it) }
         Commands.control(s)?.let { return control(it) }
         Commands.appName(s)?.let { return open(it) }
+        if (Commands.isAlarm(s)) {
+            return Commands.reminderTime(s)?.let { alarm(it) }
+                ?: Answer("ഏത് സമയം? Example: alarm at 8 am", Mood.THINKING)
+        }
         if ("remind" in low || "ഓർമ്മിപ്പിക്ക" in s) {
-            return Commands.reminderTime(s)?.let { remind(s, it) }
+            return Commands.reminderTime(s)?.let { if (Commands.isAlarm(s)) alarm(it) else remind(s, it) }
                 ?: if (store.apiKey.isBlank()) Answer("When? Try: remind me in 10 minutes to call.", Mood.THINKING) else null
         }
         fun after(prefix: String) = if (low.startsWith(prefix)) s.substring(prefix.length).trim() else null
@@ -92,6 +187,14 @@ class Brain(private val context: Context) {
     }
 
     suspend fun reply(input: String, history: List<Pair<Boolean, String>>): Answer = withContext(Dispatchers.IO) {
+        Commands.researchQuery(input)?.let { topic ->
+            if (topic.isBlank()) return@withContext Answer("എന്തിനെക്കുറിച്ച് research ചെയ്യണം?", Mood.THINKING)
+            if (store.apiKey.isBlank() || !connected())
+                return@withContext Answer("Web research-ന് internet-um Settings-ൽ AI key-um വേണം.", Mood.SAD)
+            return@withContext runCatching { research(topic) }.getOrElse {
+                Answer("Research failed (${it.message}).", Mood.SAD)
+            }
+        }
         local(input) ?: if (store.apiKey.isBlank() || !connected()) offline(input) else
             runCatching { online(input, history) }.getOrElse {
                 Answer("Online AI failed (${it.message}). Offline commands still work.", Mood.SAD)
@@ -121,8 +224,9 @@ Reply briefly in the user's language (Malayalam, Manglish or English). Emotions 
 Now: $now. User memory: $memory
 Frequently opened apps: ${if (store.memoryOn) frequent() else ""}
 $lists
-Answer ONLY with JSON: {"reply":"..","mood":"one of ${Mood.entries.joinToString()}","action":"none|control|open_app|reminder|note|task|shopping|memory","value":"app name in English, the text to save, or for control: home","time":"yyyy-MM-ddTHH:mm for reminder"}
-Use an action only when the user's latest message asks for it. You cannot send messages, pay or delete."""
+Answer ONLY with JSON: {"reply":"..","mood":"one of ${Mood.entries.joinToString()}","action":"none|control|open_app|youtube_search|whatsapp|reminder|note|task|shopping|memory","value":"app name in English, YouTube search query, text to save, or for control: home","contact":"WhatsApp contact name only for whatsapp action","time":"yyyy-MM-ddTHH:mm for reminder"}
+Use an action only when the user's latest message explicitly asks for it. General questions: action none and answer the question directly; do NOT open an app instead of answering.
+For youtube_search, value is the song/video query. For whatsapp, value is the message and contact is the person; it only prepares a draft for user confirmation, never sends. You cannot pay or delete."""
         fun turn(user: Boolean, text: String) = JSONObject()
             .put("role", if (user) "user" else "model")
             .put("parts", JSONArray().put(JSONObject().put("text", text)))
@@ -144,6 +248,8 @@ Use an action only when the user's latest message asks for it. You cannot send m
         val done = when (j.optString("action")) {
             "control" -> control(value)
             "open_app" -> open(value.lowercase())
+            "youtube_search" -> youtube(value)
+            "whatsapp" -> whatsappDraft(j.optString("contact"), value)
             "reminder" -> runCatching {
                 remind(value, SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ENGLISH).parse(j.getString("time"))!!.time)
             }.getOrDefault(Answer("I didn't get the time. Please say it again.", Mood.THINKING))
@@ -154,7 +260,33 @@ Use an action only when the user's latest message asks for it. You cannot send m
             else -> null
         }
         return if (done == null) Answer(j.getString("reply"), mood)
-        else Answer(j.getString("reply") + "\n" + done.text, done.mood)
+        else Answer(j.getString("reply") + "\n" + done.text, done.mood, done.pendingWhatsApp)
+    }
+
+
+    /** Gemini with Google Search grounding; sources come from grounding metadata, never invented. */
+    private fun research(topic: String): Answer {
+        val prompt = "Research this topic using web search: $topic\n" +
+            "Check multiple sources. Reply in the user's language if clear from the topic, else Malayalam/Manglish. " +
+            "Give a short summary with key facts. Do not invent sources or URLs; sources are added by the app."
+        val body = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+            .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+        val root = JSONObject(request(body.toString()))
+        val candidate = root.getJSONArray("candidates").getJSONObject(0)
+        val parts = candidate.getJSONObject("content").getJSONArray("parts")
+        val text = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }.trim()
+        val sources = mutableListOf<String>()
+        val chunks = candidate.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")
+        if (chunks != null) for (i in 0 until chunks.length()) {
+            val web = chunks.getJSONObject(i).optJSONObject("web") ?: continue
+            val uri = web.optString("uri"); val title = web.optString("title")
+            if (uri.isNotBlank()) sources += if (title.isNotBlank()) "$title — $uri" else uri
+        }
+        val tail = if (sources.isEmpty()) "\n\nSources: grounding sources കിട്ടിയില്ല, അതുകൊണ്ട് live facts verify ചെയ്തതായി കരുതരുത്."
+            else "\n\nSources:\n" + sources.distinct().take(6).joinToString("\n") { "• $it" }
+        return Answer(text + tail, Mood.HAPPY)
     }
 
     /** Tries the chosen model, then backups, when a server is busy or slow. */

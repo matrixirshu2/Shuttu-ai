@@ -57,6 +57,62 @@ object Commands {
         return t.timeInMillis
     }
 
+
+    /** YouTube song/video search query, or null. "play X song", "youtube il X paattu play cheyyu". */
+    fun youtubeQuery(input: String): String? {
+        var s = input.trim().trim('.', '!', '?')
+        val low = s.lowercase()
+        val wants = listOf("youtube", "യൂട്യൂബ്", "song", "paattu", "pattu", "പാട്ട്", "video").any { it in low } &&
+            listOf("play", "search", "open", "kelkkanam", "kelkku", "കേൾക്കണം", "വെക്കൂ", "ഇടൂ").any { it in low }
+        if (!wants) return null
+        s = s.replace(Regex("(?i)\\b(shuttu|please|youtube|യൂട്യൂബ്|il|on|in|search|play|open|cheyyu|cheyyoo|cheyy|song|paattu|pattu|പാട്ട്|video|kelkkanam|kelkku|കേൾക്കണം|വെക്കൂ|ഇടൂ|for|the)\\b"), " ")
+        return s.replace(Regex("\\s+"), " ").trim(' ', ',', '-', ':').ifBlank { "" }
+    }
+
+    /** Web research topic, or null. */
+    fun researchQuery(input: String): String? {
+        val low = input.lowercase()
+        val wants = listOf("research", "web search", "search web", "search online", "google cheyyu", "google search",
+            "അന്വേഷിക്കൂ", "അന്വേഷിച്ച്", "വെബിൽ").any { it in low }
+        if (!wants) return null
+        var s = input.replace(Regex("(?i)\\b(shuttu|please|research|web|search|online|google|cheyyu|cheyy|about|for)\\b"), " ")
+        s = s.replace(Regex("അന്വേഷിക്കൂ|അന്വേഷിച്ച്|വെബിൽ"), " ")
+        return s.replace(Regex("\\s+"), " ").trim(' ', ',', '-', ':').ifBlank { "" }
+    }
+
+    data class WhatsAppDraft(val contact: String, val message: String)
+
+    /** "send whatsapp to Amma: varunnu", "Amma kku whatsapp message ayakk: hi". Never auto-sent. */
+    fun whatsapp(input: String): WhatsAppDraft? {
+        val s = input.trim()
+        val patterns = listOf(
+            Regex("(?i)(?:send\\s+)?whats\\s?app(?:\\s+message)?\\s+(?:to\\s+)?(.+?)\\s*[:\\-]\\s*(.+)$"),
+            Regex("(?i)^(.+?)\\s+(?:kku|inu|നു|ക്ക്)\\s+whats\\s?app(?:\\s+message)?(?:\\s+ayakk\\w*)?\\s*[:\\-]\\s*(.+)$"),
+            Regex("(?i)^whats\\s?app\\s+il\\s+(.+?)\\s+(?:kku|inu)\\s+(?:message\\s+)?(?:ayakk\\w*\\s*)?[:\\-]\\s*(.+)$")
+        )
+        for (p in patterns) p.find(s)?.let {
+            val contact = it.groupValues[1].trim().trim(',', ' ')
+            val msg = it.groupValues[2].trim()
+            if (contact.isNotBlank() && msg.isNotBlank()) return WhatsAppDraft(contact, msg)
+        }
+        if ("whatsapp" in s.lowercase() && listOf("message", "ayakk", "send").any { it in s.lowercase() })
+            return WhatsAppDraft("", "")
+        return null
+    }
+
+    fun settingsScreen(input: String): String? {
+        val s = input.lowercase()
+        if (listOf("open", "settings", "cheyyu").none { it in s }) return null
+        return when {
+            "wifi" in s || "wi-fi" in s -> "wifi"
+            "bluetooth" in s -> "bluetooth"
+            "battery" in s -> "battery"
+            else -> null
+        }
+    }
+
+    fun isAlarm(input: String) = "alarm" in input.lowercase() || "അലാറം" in input
+
     fun isSecret(s: String) =
         Regex("password|passcode|\\botp\\b|\\bpin\\b|cvv|card number|iqama|പാസ്‌വേഡ്", RegexOption.IGNORE_CASE).containsMatchIn(s) ||
             Regex("\\d{9,}").containsMatchIn(s)

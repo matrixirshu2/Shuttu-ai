@@ -25,6 +25,21 @@ class CommandsTest {
         assertNull(Commands.control("I want to go home early"))
     }
 
+    @Test fun youtubeAndResearch() {
+        assertEquals("malayalam melody", Commands.youtubeQuery("play malayalam melody song on youtube"))
+        assertNotNull(Commands.youtubeQuery("youtube il oru paattu play cheyyu"))
+        assertNull(Commands.youtubeQuery("what is youtube"))
+        assertEquals("kerala weather today", Commands.researchQuery("research kerala weather today"))
+        assertNull(Commands.researchQuery("how are you"))
+    }
+
+    @Test fun whatsappDraft() {
+        val d = Commands.whatsapp("WhatsApp to Amma: njan varunnu")!!
+        assertEquals("Amma", d.contact)
+        assertEquals("njan varunnu", d.message)
+        assertNull(Commands.whatsapp("open whatsapp"))
+    }
+
     @Test fun secrets() {
         assertTrue(Commands.isSecret("my password is abc"))
         assertFalse(Commands.isSecret("I like tea"))

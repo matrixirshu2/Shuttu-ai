@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import com.shuttu.ai.brain.Brain
+import com.shuttu.ai.brain.PendingWhatsApp
 import com.shuttu.ai.character.Mood
 import com.shuttu.ai.data.Store
 import com.shuttu.ai.overlay.OverlayService
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     var mood by mutableStateOf(Mood.IDLE)
+    var pendingWhatsApp by mutableStateOf<PendingWhatsApp?>(null)
     val chat = mutableStateListOf<Pair<Boolean, String>>()
     lateinit var store: Store
     private lateinit var brain: Brain
@@ -119,6 +121,10 @@ class MainActivity : ComponentActivity() {
         show(Mood.THINKING)
         scope.launch {
             val a = brain.reply(text, history)
+            pendingWhatsApp = a.pendingWhatsApp
+            if (a.pendingWhatsApp != null && a.pendingWhatsApp.phone == null &&
+                checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 8)
             say(a.text)
             show(a.mood)
             if (!voice.speak(a.text)) next()
@@ -158,6 +164,18 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         visible = false
         super.onStop()
+    }
+
+    fun confirmWhatsApp() {
+        val p = pendingWhatsApp ?: return
+        pendingWhatsApp = null
+        val a = brain.openWhatsApp(p)
+        say(a.text); show(a.mood)
+    }
+
+    fun cancelWhatsApp() {
+        pendingWhatsApp = null
+        say("ശരി, WhatsApp message അയച്ചില്ല.")
     }
 
     fun clearHistory() {

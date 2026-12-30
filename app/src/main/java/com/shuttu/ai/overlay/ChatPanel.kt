@@ -51,6 +51,17 @@ class ChatPanel(private val context: Context, private val mood: (Mood) -> Unit) 
                 scope.launch {
                     val a = brain.reply(text, history)
                     reply.text = a.text
+                    a.pendingWhatsApp?.let { p ->
+                        val confirmRow = LinearLayout(context)
+                        confirmRow.addView(button("Confirm WhatsApp") {
+                            val done = brain.openWhatsApp(p); reply.text = done.text; mood(done.mood)
+                            view?.removeView(confirmRow)
+                        })
+                        confirmRow.addView(button("Cancel") {
+                            reply.text = "ശരി, WhatsApp message അയച്ചില്ല."; view?.removeView(confirmRow)
+                        })
+                        view?.addView(confirmRow)
+                    }
                     mood(a.mood)
                     WakeService.pause()
                     if (!voice.speak(a.text)) WakeService.resume()
