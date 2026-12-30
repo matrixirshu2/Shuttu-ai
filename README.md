@@ -1,4 +1,4 @@
-# SHUTTU AI 0.7.0
+# SHUTTU AI 0.8.0
 
 ## Implemented, awaiting device testing
 Floating character (drag, edge snap, tap for chat window, double-tap to shrink, hold to hide), "Hey Shuttu" wake word (on-device, Vosk),
@@ -20,6 +20,13 @@ True 3D character, lip-sync, walking to the real app icon, streaming replies, vo
 ## Limits
 The wake word matches the English sound "hey shuttle" and may miss or misfire. Restart it after a reboot.
 Some phone makers stop background services; set battery to Unrestricted.
+
+## 0.8.0 changes
+- Mail check: "innu enthokke mail vannu" / "check my email" fetches the last 24 hours (max 10) from the Gmail REST API — From, Subject, snippet — and summarises with Gemini when an AI key is set, else lists them.
+  Setup: Settings tab > Gmail token. Get a token at https://developers.google.com/oauthplayground (Gmail API v1 > `gmail.readonly` scope > authorize > Exchange authorization code for tokens > copy Access token), then paste it in Settings. It is stored encrypted (Android Keystore), never commit or share it.
+  Limit, honestly: a pasted OAuth access token expires in about 1 hour and there is no refresh token in this version, so mail summary stops until you paste a fresh token. When the token is missing/expired, Shuttu opens the Gmail app instead and says so. Full Google Sign-In (Credential Manager) is a later version.
+- Product research: "product research <name>" / "<name> product details ayakk" uses Gemini Google Search grounding with structured headings — Price (currency/where seen, prices change), Key features, Pros, Cons, Alternatives, Verdict — plus real sources from grounding metadata. After the reply, Shuttu asks whether to save it as a note (main UI dialog and floating panel buttons); nothing is saved without your tap.
+- Online AI actions added: `mail_check`, `product_research`.
 
 ## 0.7.0 changes
 - YouTube song/video: "play <song> song on youtube" / "youtube il <paattu> play cheyyu" opens YouTube search results (app, else web). Android cannot confirm playback started, so Shuttu says search opened and asks you to tap the video — it never claims playing.

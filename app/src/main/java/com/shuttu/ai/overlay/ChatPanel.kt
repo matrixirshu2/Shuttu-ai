@@ -62,6 +62,14 @@ class ChatPanel(private val context: Context, private val mood: (Mood) -> Unit) 
                         })
                         view?.addView(confirmRow)
                     }
+                    a.pendingSaveNote?.let { note ->
+                        val saveRow = LinearLayout(context)
+                        saveRow.addView(button("Save note") {
+                            store.add("notes", note); reply.text = "Note save ചെയ്തു ✅"; view?.removeView(saveRow)
+                        })
+                        saveRow.addView(button("വേണ്ട") { view?.removeView(saveRow) })
+                        view?.addView(saveRow)
+                    }
                     mood(a.mood)
                     WakeService.pause()
                     if (!voice.speak(a.text)) WakeService.resume()

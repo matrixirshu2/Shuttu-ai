@@ -60,18 +60,30 @@ class Store(context: Context) {
         return gen.generateKey()
     }
 
+    private fun encrypted(name: String): String = runCatching {
+        val stored = prefs.getString(name, "")!!
+        if (stored.isBlank()) return ""
+        val raw = Base64.decode(stored, Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, raw, 0, 12))
+        String(c.doFinal(raw, 12, raw.size - 12))
+    }.getOrDefault("")
+
+    private fun setEncrypted(name: String, v: String) {
+        if (v.isBlank()) { prefs.edit().remove(name).apply(); return }
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, secret())
+        val out = c.iv + c.doFinal(v.trim().toByteArray())
+        prefs.edit().putString(name, Base64.encodeToString(out, Base64.NO_WRAP)).apply()
+    }
+
     /** The user's own API key, encrypted with the Android Keystore. */
     var apiKey: String
-        get() = runCatching {
-            val raw = Base64.decode(prefs.getString("key", "")!!, Base64.NO_WRAP)
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.DECRYPT_MODE, secret(), GCMParameterSpec(128, raw, 0, 12))
-            String(c.doFinal(raw, 12, raw.size - 12))
-        }.getOrDefault("")
-        set(v) {
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.ENCRYPT_MODE, secret())
-            val out = c.iv + c.doFinal(v.trim().toByteArray())
-            prefs.edit().putString("key", Base64.encodeToString(out, Base64.NO_WRAP)).apply()
-        }
+        get() = encrypted("key")
+        set(v) = setEncrypted("key", v)
+
+    /** User-pasted Gmail OAuth access token (gmail.readonly), encrypted. Expires in about an hour. */
+    var gmailToken: String
+        get() = encrypted("gmailToken")
+        set(v) = setEncrypted("gmailToken", v)
 }

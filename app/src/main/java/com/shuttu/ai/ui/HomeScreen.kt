@@ -66,8 +66,17 @@ private fun Talk(app: MainActivity) {
                 dismissButton = { TextButton({ app.cancelWhatsApp() }) { Text("Cancel") } }
             )
         }
+        app.pendingSaveNote?.let {
+            AlertDialog(
+                onDismissRequest = { app.cancelSaveNote() },
+                title = { Text("Product details note ആയി save ചെയ്യണോ?") },
+                text = { Text("Lists tab-ലെ notes-ൽ save ചെയ്യും.") },
+                confirmButton = { TextButton({ app.confirmSaveNote() }) { Text("Save note") } },
+                dismissButton = { TextButton({ app.cancelSaveNote() }) { Text("വേണ്ട") } }
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("പാട്ട് play / research / WhatsApp to Amma: …") })
+            OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("mail vannu / product research …") })
             TextButton({ app.send(text); text = "" }) { Text("Send") }
         }
     }
@@ -131,6 +140,8 @@ private fun Lists(app: MainActivity) {
 @Composable
 private fun SettingsTab(app: MainActivity) {
     var key by remember { mutableStateOf("") }
+    var gmail by remember { mutableStateOf("") }
+    var gmailSaved by remember { mutableStateOf(app.store.gmailToken.isNotBlank()) }
     var saved by remember { mutableStateOf(app.store.apiKey.isNotBlank()) }
     var model by remember { mutableStateOf(app.store.model) }
     var memory by remember { mutableStateOf(app.store.memoryOn) }
@@ -144,6 +155,15 @@ private fun SettingsTab(app: MainActivity) {
                 TextButton({ app.store.apiKey = ""; saved = false }) { Text("Remove") }
             }
         }
+        item { Text(if (gmailSaved) "Gmail token: saved ✅ (ഏകദേശം 1 മണിക്കൂർ validity)" else "Gmail token: not set (mail summary-ക്ക് വേണം)") }
+        item { OutlinedTextField(gmail, { gmail = it }, Modifier.fillMaxWidth(), label = { Text("Gmail OAuth token (gmail.readonly)") }, visualTransformation = PasswordVisualTransformation()) }
+        item {
+            Row {
+                Button({ if (gmail.isNotBlank()) { app.store.gmailToken = gmail; gmail = ""; gmailSaved = true } }) { Text("Save token") }
+                TextButton({ app.store.gmailToken = ""; gmailSaved = false }) { Text("Remove") }
+            }
+        }
+        item { Text("Token: developers.google.com/oauthplayground → Gmail API v1 → gmail.readonly → authorize → Exchange authorization code for tokens → Access token copy ചെയ്യൂ. Token ആരുമായും share ചെയ്യരുത്; ഏകദേശം 1 മണിക്കൂറിൽ expire ആവും, അപ്പോൾ പുതിയത് paste ചെയ്യണം.") }
         item { OutlinedTextField(model, { model = it; app.store.model = it }, Modifier.fillMaxWidth(), label = { Text("Model") }) }
         item { Toggle("Listen in Malayalam (off = English)", ml) { ml = it; app.store.malayalam = it } }
         item { Toggle("Memory", memory) { memory = it; app.store.memoryOn = it } }
@@ -156,7 +176,7 @@ private fun SettingsTab(app: MainActivity) {
         }
         item { OutlinedButton({ app.clearHistory() }) { Text("Clear conversation history") } }
         item { OutlinedButton({ app.appSettings() }) { Text("Permissions") } }
-        item { Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.7.0") }
+        item { Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.8.0") }
     }
 }
 

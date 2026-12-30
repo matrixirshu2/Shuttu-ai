@@ -100,6 +100,27 @@ object Commands {
         return null
     }
 
+    /** "innu enthokke mail vannu", "check my email". Plain "open gmail" is an app command, not this. */
+    fun isMailCheck(input: String): Boolean {
+        val s = input.lowercase().trim()
+        if (Regex("^(open|launch|start) (gmail|mail|email)\\b").containsMatchIn(s) ||
+            Regex("^(gmail|mail) (open|launch)").containsMatchIn(s)) return false
+        val mail = listOf("mail", "email", "gmail", "inbox", "മെയിൽ", "ഇമെയിൽ").any { it in s }
+        val check = listOf("vannu", "vanno", "check", "innu", "today", "new", "enthokke", "entha", "show", "read",
+            "വന്നു", "വന്നോ", "ഇന്ന്", "എന്തൊക്കെ", "നോക്കൂ", "കാണിക്കൂ").any { it in s }
+        return mail && check
+    }
+
+    /** Product research topic, or null. "product research X", "X product details ayakk". */
+    fun productQuery(input: String): String? {
+        val low = input.lowercase()
+        val wants = ("product" in low && listOf("research", "details", "price", "review", "nokku", "ayakk").any { it in low }) ||
+            Regex("research\\s+(?:about\\s+)?(?:the\\s+)?product\\b").containsMatchIn(low)
+        if (!wants) return null
+        var s = input.replace(Regex("(?i)\\b(shuttu|please|product|research|details|detail|price|review|about|for|the|nokku|ayakk|ayakku|cheyyu|cheyy)\\b"), " ")
+        return s.replace(Regex("\\s+"), " ").trim(' ', ',', '-', ':').ifBlank { "" }
+    }
+
     fun settingsScreen(input: String): String? {
         val s = input.lowercase()
         if (listOf("open", "settings", "cheyyu").none { it in s }) return null

@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     var mood by mutableStateOf(Mood.IDLE)
     var pendingWhatsApp by mutableStateOf<PendingWhatsApp?>(null)
+    var pendingSaveNote by mutableStateOf<String?>(null)
     val chat = mutableStateListOf<Pair<Boolean, String>>()
     lateinit var store: Store
     private lateinit var brain: Brain
@@ -122,6 +123,7 @@ class MainActivity : ComponentActivity() {
         scope.launch {
             val a = brain.reply(text, history)
             pendingWhatsApp = a.pendingWhatsApp
+            pendingSaveNote = a.pendingSaveNote
             if (a.pendingWhatsApp != null && a.pendingWhatsApp.phone == null &&
                 checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
                 requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 8)
@@ -172,6 +174,15 @@ class MainActivity : ComponentActivity() {
         val a = brain.openWhatsApp(p)
         say(a.text); show(a.mood)
     }
+
+    fun confirmSaveNote() {
+        val note = pendingSaveNote ?: return
+        pendingSaveNote = null
+        store.add("notes", note)
+        say("Note save ചെയ്തു ✅ Lists tab-ൽ കാണാം."); show(Mood.TASK_DONE)
+    }
+
+    fun cancelSaveNote() { pendingSaveNote = null }
 
     fun cancelWhatsApp() {
         pendingWhatsApp = null

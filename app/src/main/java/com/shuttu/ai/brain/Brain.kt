@@ -27,7 +27,7 @@ import java.util.Date
 import java.util.Locale
 
 data class PendingWhatsApp(val contact: String, val message: String, val phone: String?)
-data class Answer(val text: String, val mood: Mood = Mood.HAPPY, val pendingWhatsApp: PendingWhatsApp? = null)
+data class Answer(val text: String, val mood: Mood = Mood.HAPPY, val pendingWhatsApp: PendingWhatsApp? = null, val pendingSaveNote: String? = null)
 
 class Brain(private val context: Context) {
     private val store = Store(context)
@@ -187,6 +187,16 @@ class Brain(private val context: Context) {
     }
 
     suspend fun reply(input: String, history: List<Pair<Boolean, String>>): Answer = withContext(Dispatchers.IO) {
+        if (Commands.isMailCheck(input))
+            return@withContext runCatching { mailCheck() }.getOrElse { Answer("Mail check failed (${it.message}).", Mood.SAD) }
+        Commands.productQuery(input)?.let { topic ->
+            if (topic.isBlank()) return@withContext Answer("ഏത് product ആണ് research ചെയ്യേണ്ടത്?", Mood.THINKING)
+            if (store.apiKey.isBlank() || !connected())
+                return@withContext Answer("Product research-ന് internet-um Settings-ൽ AI key-um വേണം.", Mood.SAD)
+            return@withContext runCatching { research(topic, product = true) }.getOrElse {
+                Answer("Product research failed (${it.message}).", Mood.SAD)
+            }
+        }
         Commands.researchQuery(input)?.let { topic ->
             if (topic.isBlank()) return@withContext Answer("എന്തിനെക്കുറിച്ച് research ചെയ്യണം?", Mood.THINKING)
             if (store.apiKey.isBlank() || !connected())
@@ -224,9 +234,9 @@ Reply briefly in the user's language (Malayalam, Manglish or English). Emotions 
 Now: $now. User memory: $memory
 Frequently opened apps: ${if (store.memoryOn) frequent() else ""}
 $lists
-Answer ONLY with JSON: {"reply":"..","mood":"one of ${Mood.entries.joinToString()}","action":"none|control|open_app|youtube_search|whatsapp|reminder|note|task|shopping|memory","value":"app name in English, YouTube search query, text to save, or for control: home","contact":"WhatsApp contact name only for whatsapp action","time":"yyyy-MM-ddTHH:mm for reminder"}
+Answer ONLY with JSON: {"reply":"..","mood":"one of ${Mood.entries.joinToString()}","action":"none|control|open_app|youtube_search|whatsapp|mail_check|product_research|reminder|note|task|shopping|memory","value":"app name in English, YouTube search query, text to save, or for control: home","contact":"WhatsApp contact name only for whatsapp action","time":"yyyy-MM-ddTHH:mm for reminder"}
 Use an action only when the user's latest message explicitly asks for it. General questions: action none and answer the question directly; do NOT open an app instead of answering.
-For youtube_search, value is the song/video query. For whatsapp, value is the message and contact is the person; it only prepares a draft for user confirmation, never sends. You cannot pay or delete."""
+For mail_check value is empty. For product_research value is the product name. For youtube_search, value is the song/video query. For whatsapp, value is the message and contact is the person; it only prepares a draft for user confirmation, never sends. You cannot pay or delete."""
         fun turn(user: Boolean, text: String) = JSONObject()
             .put("role", if (user) "user" else "model")
             .put("parts", JSONArray().put(JSONObject().put("text", text)))
@@ -250,6 +260,8 @@ For youtube_search, value is the song/video query. For whatsapp, value is the me
             "open_app" -> open(value.lowercase())
             "youtube_search" -> youtube(value)
             "whatsapp" -> whatsappDraft(j.optString("contact"), value)
+            "mail_check" -> mailCheck()
+            "product_research" -> if (value.isBlank()) Answer("ഏത് product?", Mood.THINKING) else research(value, product = true)
             "reminder" -> runCatching {
                 remind(value, SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ENGLISH).parse(j.getString("time"))!!.time)
             }.getOrDefault(Answer("I didn't get the time. Please say it again.", Mood.THINKING))
@@ -260,13 +272,84 @@ For youtube_search, value is the song/video query. For whatsapp, value is the me
             else -> null
         }
         return if (done == null) Answer(j.getString("reply"), mood)
-        else Answer(j.getString("reply") + "\n" + done.text, done.mood, done.pendingWhatsApp)
+        else Answer(j.getString("reply") + "\n" + done.text, done.mood, done.pendingWhatsApp, done.pendingSaveNote)
     }
 
 
+    fun openGmail(): Boolean {
+        val app = context.packageManager.getLaunchIntentForPackage("com.google.android.gm")
+        val intent = app ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://mail.google.com"))
+        return runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
+    }
+
+    private fun gmailGet(path: String): Pair<Int, String> {
+        val con = URL("https://gmail.googleapis.com/gmail/v1/users/me/$path").openConnection() as HttpURLConnection
+        try {
+            con.connectTimeout = 15_000; con.readTimeout = 30_000
+            con.setRequestProperty("Authorization", "Bearer " + store.gmailToken)
+            val code = con.responseCode
+            val body = (if (code == 200) con.inputStream else con.errorStream)?.bufferedReader()?.readText() ?: ""
+            return code to body
+        } finally { con.disconnect() }
+    }
+
+    /** Today's mail via Gmail REST with the user-pasted OAuth token; falls back to opening Gmail. */
+    private fun mailCheck(): Answer {
+        if (store.gmailToken.isBlank()) {
+            openGmail()
+            return Answer("Gmail തുറന്നു. ഇവിടെ mail summary വേണമെങ്കിൽ Settings-ൽ Gmail token paste ചെയ്യൂ " +
+                "(OAuth Playground-ൽ gmail.readonly scope; token ഏകദേശം 1 മണിക്കൂർ മാത്രം valid ആണ്).", Mood.THINKING)
+        }
+        if (!connected()) return Answer("Mail check-ന് internet വേണം.", Mood.SAD)
+        val (code, body) = gmailGet("messages?maxResults=10&q=" + URLEncoder.encode("newer_than:1d", "UTF-8"))
+        if (code == 401 || code == 403) {
+            openGmail()
+            return Answer("Gmail token expire ആയി (ഏകദേശം 1 മണിക്കൂർ validity). Gmail തുറന്നു; Settings-ൽ പുതിയ token paste ചെയ്താൽ summary തരാം.", Mood.SAD)
+        }
+        if (code != 200) return Answer("Gmail check failed (HTTP $code). Gmail app തുറന്ന് നോക്കൂ.", Mood.SAD)
+        val messages = JSONObject(body).optJSONArray("messages")
+        if (messages == null || messages.length() == 0)
+            return Answer("ഇന്ന് പുതിയ mail ഒന്നും കണ്ടില്ല. No mail in the last 24 hours.", Mood.HAPPY)
+        val lines = mutableListOf<String>()
+        for (i in 0 until messages.length()) {
+            val id = messages.getJSONObject(i).getString("id")
+            val (c2, b2) = gmailGet("messages/$id?format=metadata&metadataHeaders=From&metadataHeaders=Subject")
+            if (c2 != 200) continue
+            val m = JSONObject(b2)
+            val headers = m.optJSONObject("payload")?.optJSONArray("headers")
+            var from = ""; var subject = ""
+            if (headers != null) for (h in 0 until headers.length()) {
+                val name = headers.getJSONObject(h).optString("name")
+                if (name.equals("From", true)) from = headers.getJSONObject(h).optString("value")
+                if (name.equals("Subject", true)) subject = headers.getJSONObject(h).optString("value")
+            }
+            val whenText = m.optLong("internalDate").takeIf { it > 0 }?.let { stamp(it) } ?: ""
+            lines += "• $subject — $from $whenText\n  " + m.optString("snippet").take(140)
+        }
+        if (lines.isEmpty()) return Answer("Mail list കിട്ടി, പക്ഷേ details വായിക്കാൻ പറ്റിയില്ല.", Mood.SAD)
+        val list = lines.joinToString("\n")
+        if (store.apiKey.isBlank()) return Answer("ഇന്നത്തെ mail (${lines.size}):\n$list", Mood.HAPPY)
+        val summary = runCatching {
+            val prompt = "Summarise these emails briefly in Malayalam/Manglish, most important first. " +
+                "Do not invent anything beyond the list:\n$list"
+            val req = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+            val parts = JSONObject(request(req.toString())).getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts")
+            (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }.trim()
+        }.getOrDefault("")
+        return Answer(if (summary.isBlank()) "ഇന്നത്തെ mail (${lines.size}):\n$list"
+            else "ഇന്നത്തെ mail summary:\n$summary\n\n$list", Mood.HAPPY)
+    }
+
     /** Gemini with Google Search grounding; sources come from grounding metadata, never invented. */
-    private fun research(topic: String): Answer {
-        val prompt = "Research this topic using web search: $topic\n" +
+    private fun research(topic: String, product: Boolean = false): Answer {
+        val prompt = if (product)
+            "Research this product using web search: $topic\n" +
+            "Check multiple sources. Reply in Malayalam/Manglish unless the topic is clearly English. Use these headings: " +
+            "Product, Price (with currency and where seen; say prices change and may differ by country), Key features, Pros, Cons, Alternatives, Verdict. " +
+            "Do not invent prices, specs, sources or URLs; if a price is not found, say so. Sources are added by the app."
+        else "Research this topic using web search: $topic\n" +
             "Check multiple sources. Reply in the user's language if clear from the topic, else Malayalam/Manglish. " +
             "Give a short summary with key facts. Do not invent sources or URLs; sources are added by the app."
         val body = JSONObject()
@@ -286,7 +369,9 @@ For youtube_search, value is the song/video query. For whatsapp, value is the me
         }
         val tail = if (sources.isEmpty()) "\n\nSources: grounding sources കിട്ടിയില്ല, അതുകൊണ്ട് live facts verify ചെയ്തതായി കരുതരുത്."
             else "\n\nSources:\n" + sources.distinct().take(6).joinToString("\n") { "• $it" }
-        return Answer(text + tail, Mood.HAPPY)
+        val full = text + tail
+        return Answer(full, Mood.HAPPY,
+            pendingSaveNote = if (product) ("Product research: $topic\n" + full).take(4000) else null)
     }
 
     /** Tries the chosen model, then backups, when a server is busy or slow. */

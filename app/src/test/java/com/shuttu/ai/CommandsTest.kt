@@ -40,6 +40,15 @@ class CommandsTest {
         assertNull(Commands.whatsapp("open whatsapp"))
     }
 
+    @Test fun mailAndProduct() {
+        assertTrue(Commands.isMailCheck("innu enthokke mail vannu"))
+        assertTrue(Commands.isMailCheck("check my email"))
+        assertFalse(Commands.isMailCheck("open gmail"))
+        assertEquals("wireless earbuds", Commands.productQuery("product research wireless earbuds"))
+        assertEquals("iphone 16", Commands.productQuery("iphone 16 product details ayakk"))
+        assertNull(Commands.productQuery("research kerala weather"))
+    }
+
     @Test fun secrets() {
         assertTrue(Commands.isSecret("my password is abc"))
         assertFalse(Commands.isSecret("I like tea"))
