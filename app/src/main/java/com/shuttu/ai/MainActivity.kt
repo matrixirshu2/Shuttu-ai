@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     var mood by mutableStateOf(Mood.IDLE)
+    /** True while TTS speaks; the orb pulses but keeps its emotional colour. */
+    var speaking by mutableStateOf(false)
     var pendingWhatsApp by mutableStateOf<PendingWhatsApp?>(null)
     var pendingSaveNote by mutableStateOf<String?>(null)
     val chat = mutableStateListOf<Pair<Boolean, String>>()
@@ -44,9 +46,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         store = Store(this)
         brain = Brain(applicationContext)
-        voice = Voice(applicationContext) { speaking, finished ->
+        voice = Voice(applicationContext) { isSpeaking, finished ->
             runOnUiThread {
-                if (speaking) show(Mood.TALKING) else if (mood == Mood.TALKING) show(Mood.IDLE)
+                speaking = isSpeaking
+                OverlayService.instance?.show(mood, isSpeaking)
                 if (finished) next()
             }
         }
@@ -91,7 +94,8 @@ class MainActivity : ComponentActivity() {
         val hello = "ഹായ്! എന്താണ് ഞാൻ ചെയ്തുതരേണ്ടത്?"
         talking = true
         say(hello)
-        if (!voice.speak(hello)) listen()
+        show(Mood.HAPPY)
+        if (!voice.speak(hello, Mood.HAPPY)) listen()
     }
 
     /** After speaking: keep the voice conversation going, or go back to the wake word. */
@@ -101,7 +105,26 @@ class MainActivity : ComponentActivity() {
 
     private fun show(m: Mood) {
         mood = m
-        OverlayService.instance?.show(m)
+        OverlayService.instance?.show(m, speaking)
+    }
+
+    /** Settings emotion test: hear how each mood sounds and see the orb change. */
+    fun previewEmotion(m: Mood) {
+        val line = when (m) {
+            Mood.HAPPY -> "സന്തോഷം! ഇന്ന് നല്ല ദിവസമാണ്, അല്ലേ?"
+            Mood.LAUGHING -> "ഹഹാ! അതു നല്ല തമാശയായിരുന്നു!"
+            Mood.SAD -> "സങ്കടമാണ്... പക്ഷേ ഞാൻ കൂടെയുണ്ട്, വിഷമിക്കണ്ട."
+            Mood.ANGRY -> "ഹേയ്! ദേഷ്യം വരുന്നുണ്ട് കേട്ടോ, അങ്ങനെ ചെയ്യരുത്!"
+            Mood.STUBBORN -> "ഹും! വാശിയാണ് എനിക്ക്. എന്നാലും സഹായിക്കാം."
+            Mood.EXCITED -> "അടിപൊളി!! ഇത് സൂപ്പറാണ്!"
+            Mood.CALM -> "ശാന്തമായിരിക്കൂ... എല്ലാം ശരിയാവും."
+            Mood.SURPRISED -> "അയ്യോ! സത്യമോ?! അത് ഞാൻ പ്രതീക്ഷിച്ചില്ല!"
+            else -> "ഞാൻ ഷുട്ടു, നിന്റെ കൂട്ടുകാരൻ."
+        }
+        talking = false
+        show(m)
+        say(line)
+        voice.speak(line, m)
     }
 
     private fun say(text: String) {
@@ -129,7 +152,7 @@ class MainActivity : ComponentActivity() {
                 requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 8)
             say(a.text)
             show(a.mood)
-            if (!voice.speak(a.text)) next()
+            if (!voice.speak(a.text, a.mood)) next()
             if (!com.shuttu.ai.brain.Commands.isSecret(text)) {
                 store.add("history", text, 1)
                 store.add("history", a.text, 0)

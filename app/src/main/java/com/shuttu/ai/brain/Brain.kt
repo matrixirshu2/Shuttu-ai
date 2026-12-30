@@ -10,6 +10,7 @@ import android.provider.ContactsContract
 import android.provider.Settings
 import java.net.URLEncoder
 import java.util.Calendar
+import com.shuttu.ai.character.EmotionDetector
 import com.shuttu.ai.character.Mood
 import com.shuttu.ai.data.Reminders
 import com.shuttu.ai.data.Store
@@ -213,12 +214,22 @@ class Brain(private val context: Context) {
 
     private fun offline(input: String): Answer {
         val s = input.lowercase()
+        // Emotion first: comfort sadness, calm anger, celebrate happiness.
+        when (EmotionDetector.detect(input)) {
+            Mood.SAD -> return Answer("അയ്യോ... എന്തുപറ്റി? സങ്കടപ്പെടണ്ട, ഞാൻ ഇവിടെയുണ്ട്. പറയൂ, ഞാൻ കേൾക്കാം.", Mood.CALM)
+            Mood.ANGRY -> return Answer("ശാന്തമാവൂ... ദേഷ്യം വരുന്നത് മനസ്സിലാവും. ഒരു deep breath എടുക്കൂ, എന്നിട്ട് എന്താ പ്രശ്നം എന്ന് പറയൂ, നമുക്ക് പരിഹരിക്കാം.", Mood.CALM)
+            Mood.STUBBORN -> return Answer("ഹും! വാശിയാണോ? എന്നാലും ഞാൻ വിടില്ല കേട്ടോ 😤 പറയൂ, എന്താ വേണ്ടത്?", Mood.STUBBORN)
+            Mood.EXCITED -> return Answer("അടിപൊളി!! 🎉 എന്താ സംഭവം, പറയൂ പറയൂ!", Mood.EXCITED)
+            Mood.LAUGHING, Mood.HAPPY -> return Answer("ഹഹാ, സന്തോഷം കാണുമ്പോൾ എനിക്കും സന്തോഷം! 🎉", Mood.LAUGHING)
+            Mood.SURPRISED -> return Answer("അയ്യോ, സത്യമോ?! 😲 എന്താ ഉണ്ടായത്?", Mood.SURPRISED)
+            Mood.CALM -> return Answer("ശാന്തമായിരിക്കൂ... ഞാൻ കൂടെയുണ്ട്.", Mood.CALM)
+            else -> {}
+        }
         return when {
-            listOf("sad", "mood sheriyalla", "vishamam", "വിഷമം").any { it in s } ->
-                Answer("അയ്യോ! എന്തുപറ്റി? പറയൂ, ഞാൻ കേൾക്കാം.", Mood.SAD)
-            listOf("happy", "santhosham", "സന്തോഷം").any { it in s } -> Answer("അടിപൊളി! 🎉", Mood.LAUGHING)
             listOf("hi", "hello", "hey", "ഹായ്").any { s.startsWith(it) } ->
                 Answer("ഹായ്! എന്താണ് ഞാൻ ചെയ്തുതരേണ്ടത്?", Mood.HAPPY)
+            listOf("deshyam undo", "vashi undo", "emotion undo").any { it in s } ->
+                Answer("ഉണ്ടല്ലോ! സന്തോഷം, സങ്കടം, ദേഷ്യം, വാശി — എല്ലാം ഉണ്ട്. Settings-ൽ emotion test ചെയ്ത് കേൾക്കാം.", Mood.EXCITED)
             else -> Answer("Add your AI key in Settings for chat. Offline: open app, remind, remember, note, task, buy.", Mood.THINKING)
         }
     }
@@ -229,8 +240,10 @@ class Brain(private val context: Context) {
             "$n: " + store.list(n).joinToString("; ") { if (it.time > 0) "${it.text} @ ${stamp(it.time)}" else it.text }
         }
         val now = SimpleDateFormat("yyyy-MM-dd'T'HH:mm EEEE", Locale.ENGLISH).format(Date())
-        val system = """You are Shuttu, a cute, friendly AI helper in an Android app. You are an AI; never claim human feelings.
-Reply briefly in the user's language (Malayalam, Manglish or English). Emotions you read are guesses.
+        val system = """You are Shuttu, a friendly Jarvis-style AI companion living in the user's Android phone. You are an AI; never claim human feelings, never manipulate the user or create emotional dependency.
+Reply briefly in the user's language (Malayalam, Manglish or English), warm and natural like a close friend, with real emotional colour: santhosham (joy), sankadam (gentle sadness), deshyam (playful mock-anger only — never insult, threaten or shout at the user), vashi (playful stubborn teasing, then still help), excitement, calm comfort.
+Read the user's emotion as a guess, never as certain fact. If the user sounds sad, be gentle and supportive (mood CALM or SAD). If the user is angry, stay calm and de-escalate (mood CALM), never angry back. If happy or excited, celebrate with them (mood HAPPY, LAUGHING or EXCITED). Playful ANGRY or STUBBORN is only for joking/teasing moments, and always ends friendly.
+The mood field MUST match the emotion of your reply text, because it drives Shuttu's face, orb colour and voice pitch/speed.
 Now: $now. User memory: $memory
 Frequently opened apps: ${if (store.memoryOn) frequent() else ""}
 $lists
@@ -253,7 +266,9 @@ For mail_check value is empty. For product_research value is the product name. F
             .getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
         val raw = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }
         val j = JSONObject(raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
-        val mood = Mood.entries.firstOrNull { it.name == j.optString("mood") } ?: Mood.HAPPY
+        val mood = Mood.fromTag(j.optString("mood"))
+            ?: EmotionDetector.detect(j.optString("reply"))
+            ?: EmotionDetector.replyMoodFor(EmotionDetector.detect(input))
         val value = j.optString("value")
         val done = when (j.optString("action")) {
             "control" -> control(value)
@@ -370,7 +385,7 @@ For mail_check value is empty. For product_research value is the product name. F
         val tail = if (sources.isEmpty()) "\n\nSources: grounding sources കിട്ടിയില്ല, അതുകൊണ്ട് live facts verify ചെയ്തതായി കരുതരുത്."
             else "\n\nSources:\n" + sources.distinct().take(6).joinToString("\n") { "• $it" }
         val full = text + tail
-        return Answer(full, Mood.HAPPY,
+        return Answer(full, Mood.CALM,
             pendingSaveNote = if (product) ("Product research: $topic\n" + full).take(4000) else null)
     }
 

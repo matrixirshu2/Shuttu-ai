@@ -1,33 +1,109 @@
 package com.shuttu.ai.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.shuttu.ai.MainActivity
+import com.shuttu.ai.character.Jarvis
+import com.shuttu.ai.character.Mood
 import com.shuttu.ai.character.ShuttuCharacter
+import com.shuttu.ai.character.glow
 import com.shuttu.ai.data.Item
 import com.shuttu.ai.data.Reminders
 import java.text.DateFormat
 import java.util.Date
 
+private val JarvisScheme = darkColorScheme(
+    primary = Jarvis.Cyan,
+    onPrimary = Jarvis.Background,
+    secondary = Jarvis.CyanBright,
+    background = Jarvis.Background,
+    surface = Jarvis.Panel,
+    onSurface = Jarvis.Text,
+    onBackground = Jarvis.Text,
+    outline = Jarvis.PanelEdge
+)
+
 @Composable
 fun HomeScreen(app: MainActivity) {
     var tab by rememberSaveable { mutableStateOf(0) }
-    MaterialTheme(colorScheme = darkColorScheme()) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().padding(horizontal = 12.dp)) {
-                TabRow(tab) {
-                    listOf("Shuttu", "Lists", "Settings").forEachIndexed { i, t ->
-                        Tab(tab == i, { tab = i }, text = { Text(t) })
+    MaterialTheme(colorScheme = JarvisScheme) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Jarvis.Background, Color(0xFF0A1628), Jarvis.Background))
+            )
+        ) {
+            Column(Modifier.safeDrawingPadding().padding(horizontal = 14.dp)) {
+                Header(app)
+                TabRow(
+                    selectedTabIndex = tab,
+                    containerColor = Color.Transparent,
+                    contentColor = Jarvis.Cyan,
+                    indicator = { positions ->
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(positions[tab]),
+                            color = Jarvis.Cyan
+                        )
+                    }
+                ) {
+                    listOf("SHUTTU", "LISTS", "SETTINGS").forEachIndexed { i, t ->
+                        Tab(tab == i, { tab = i }, text = {
+                            Text(t, letterSpacing = 2.sp, fontSize = 12.sp,
+                                color = if (tab == i) Jarvis.CyanBright else Jarvis.Muted)
+                        })
                     }
                 }
                 when (tab) {
@@ -41,21 +117,94 @@ fun HomeScreen(app: MainActivity) {
 }
 
 @Composable
+private fun Header(app: MainActivity) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("SHUTTU AI", color = Jarvis.CyanBright, fontWeight = FontWeight.Bold,
+                fontSize = 20.sp, letterSpacing = 4.sp)
+            Text("JARVIS MODE · v0.9.0", color = Jarvis.Muted, fontSize = 10.sp, letterSpacing = 3.sp)
+        }
+        // Live mood status chip
+        Row(
+            Modifier.clip(RoundedCornerShape(50))
+                .background(app.mood.glow().copy(alpha = 0.14f))
+                .border(1.dp, app.mood.glow().copy(alpha = 0.7f), RoundedCornerShape(50))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(app.mood.glow()))
+            Spacer(Modifier.width(8.dp))
+            Text(if (app.speaking) "SPEAKING" else app.mood.label,
+                color = app.mood.glow(), fontSize = 11.sp, letterSpacing = 1.sp)
+        }
+    }
+}
+
+@Composable
+private fun HudPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(18.dp))
+            .background(Jarvis.Panel.copy(alpha = 0.72f))
+            .border(1.dp, Jarvis.PanelEdge, RoundedCornerShape(18.dp))
+            .padding(12.dp)
+    ) { content() }
+}
+
+@Composable
 private fun Talk(app: MainActivity) {
     var text by rememberSaveable { mutableStateOf("") }
     val state = rememberLazyListState()
     LaunchedEffect(app.chat.size) { if (app.chat.isNotEmpty()) state.animateScrollToItem(app.chat.size - 1) }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        ShuttuCharacter(app.mood, Modifier.fillMaxWidth().weight(1f).clickable { app.listen() })
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), state) {
+        HudPanel(Modifier.fillMaxWidth().weight(1.15f)) {
+            ShuttuCharacter(
+                app.mood,
+                Modifier.fillMaxSize().clickable { app.listen() },
+                talking = app.speaking
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state,
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(app.chat) { (user, message) ->
-                Text((if (user) "You: " else "Shuttu: ") + message, Modifier.padding(vertical = 4.dp))
+                Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
+                    Box(
+                        Modifier.fillMaxWidth(0.86f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (user) Jarvis.Cyan.copy(alpha = 0.16f)
+                                else Jarvis.Panel.copy(alpha = 0.9f)
+                            )
+                            .border(
+                                1.dp,
+                                if (user) Jarvis.Cyan.copy(alpha = 0.55f) else Jarvis.PanelEdge,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Column {
+                            Text(if (user) "YOU" else "SHUTTU",
+                                color = if (user) Jarvis.Cyan else app.mood.glow(),
+                                fontSize = 9.sp, letterSpacing = 2.sp)
+                            Text(message, color = Jarvis.Text, fontSize = 15.sp)
+                        }
+                    }
+                }
             }
         }
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ app.listen() }) { Text("🎤 Talk") }
-            OutlinedButton({ app.overlay(true) }) { Text("Float") }
-            OutlinedButton({ app.overlay(false) }) { Text("Hide") }
+            Button(
+                { app.listen() },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Jarvis.Cyan, contentColor = Jarvis.Background)
+            ) { Text("🎤 Talk", fontWeight = FontWeight.Bold) }
+            OutlinedButton({ app.overlay(true) }) { Text("Float", color = Jarvis.CyanBright) }
+            OutlinedButton({ app.overlay(false) }) { Text("Hide", color = Jarvis.CyanBright) }
         }
         app.pendingWhatsApp?.let { p ->
             AlertDialog(
@@ -76,10 +225,30 @@ private fun Talk(app: MainActivity) {
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("mail vannu / product research …") })
-            TextButton({ app.send(text); text = "" }) { Text("Send") }
+            OutlinedTextField(
+                text, { text = it }, Modifier.weight(1f),
+                placeholder = { Text("Shuttu, innu mood sheriyalla…", color = Jarvis.Muted) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Jarvis.Cyan,
+                    unfocusedBorderColor = Jarvis.PanelEdge,
+                    focusedTextColor = Jarvis.Text,
+                    unfocusedTextColor = Jarvis.Text,
+                    cursorColor = Jarvis.Cyan
+                ),
+                shape = RoundedCornerShape(14.dp)
+            )
+            TextButton({ app.send(text); text = "" }) {
+                Text("SEND", color = Jarvis.Cyan, letterSpacing = 2.sp)
+            }
         }
+        Spacer(Modifier.height(6.dp))
     }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, Modifier.padding(top = 16.dp, bottom = 6.dp), color = Jarvis.Cyan,
+        fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
@@ -94,29 +263,39 @@ private fun Lists(app: MainActivity) {
     val voiceNotes = remember(version, recording) { if (recording) emptyList() else recorder.notes() }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Button({
-                if (recording) { recorder.stop(); recording = false }
-                else if (app.hasMic()) recording = recorder.start()
-            }) { Text(if (recording) "■ Stop recording" else "● Record voice note") }
+            Button(
+                {
+                    if (recording) { recorder.stop(); recording = false }
+                    else if (app.hasMic()) recording = recorder.start()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (recording) Color(0xFFEF4444) else Jarvis.Cyan,
+                    contentColor = Jarvis.Background)
+            ) { Text(if (recording) "■ Stop recording" else "● Record voice note") }
         }
         items(voiceNotes) { file ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(DateFormat.getDateTimeInstance().format(Date(file.nameWithoutExtension.toLong())), Modifier.weight(1f))
-                TextButton({ recorder.play(file) }) { Text("Play") }
-                TextButton({ file.delete(); version++ }) { Text("Delete") }
+                Text(DateFormat.getDateTimeInstance().format(Date(file.nameWithoutExtension.toLong())),
+                    Modifier.weight(1f), color = Jarvis.Text)
+                TextButton({ recorder.play(file) }) { Text("Play", color = Jarvis.Cyan) }
+                TextButton({ file.delete(); version++ }) { Text("Delete", color = Jarvis.Muted) }
             }
         }
         data.forEach { (name, list) ->
-            item { Text(name.uppercase(), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium) }
-            if (list.isEmpty()) item { Text("Empty") }
+            item { SectionTitle(name.uppercase()) }
+            if (list.isEmpty()) item { Text("Empty", color = Jarvis.Muted) }
             items(list) { item ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val time = if (item.time > 0) "\n" + DateFormat.getDateTimeInstance().format(Date(item.time)) else ""
-                    Text(item.text + time, Modifier.weight(1f).clickable { if (name != "reminders") editing = name to item })
-                    TextButton({
-                        if (name == "reminders") Reminders.cancel(app, item) else app.store.remove(name, item.id)
-                        version++
-                    }) { Text("Delete") }
+                HudPanel(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val time = if (item.time > 0) "\n" + DateFormat.getDateTimeInstance().format(Date(item.time)) else ""
+                        Text(item.text + time,
+                            Modifier.weight(1f).clickable { if (name != "reminders") editing = name to item },
+                            color = Jarvis.Text)
+                        TextButton({
+                            if (name == "reminders") Reminders.cancel(app, item) else app.store.remove(name, item.id)
+                            version++
+                        }) { Text("Delete", color = Jarvis.Muted) }
+                    }
                 }
             }
         }
@@ -146,44 +325,105 @@ private fun SettingsTab(app: MainActivity) {
     var model by remember { mutableStateOf(app.store.model) }
     var memory by remember { mutableStateOf(app.store.memoryOn) }
     var ml by remember { mutableStateOf(app.store.malayalam) }
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(if (saved) "AI key: saved ✅" else "AI key: not set (offline commands only)") }
-        item { OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("Gemini API key") }, visualTransformation = PasswordVisualTransformation()) }
+    var emotion by remember { mutableStateOf(app.store.voiceEmotion) }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Jarvis.Cyan, unfocusedBorderColor = Jarvis.PanelEdge,
+        focusedTextColor = Jarvis.Text, unfocusedTextColor = Jarvis.Text,
+        focusedLabelColor = Jarvis.Cyan, unfocusedLabelColor = Jarvis.Muted,
+        cursorColor = Jarvis.Cyan
+    )
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { SectionTitle("VOICE EMOTION") }
         item {
-            Row {
-                Button({ if (key.isNotBlank()) { app.store.apiKey = key; key = ""; saved = true } }) { Text("Save key") }
-                TextButton({ app.store.apiKey = ""; saved = false }) { Text("Remove") }
+            Text("Emotion intensity: ${(emotion * 100).toInt()}% — pitch, speed and volume change with Shuttu's mood.",
+                color = Jarvis.Text)
+        }
+        item {
+            Slider(
+                value = emotion,
+                onValueChange = { emotion = it; app.store.voiceEmotion = it },
+                valueRange = 0f..1f,
+                colors = SliderDefaults.colors(
+                    thumbColor = Jarvis.Cyan, activeTrackColor = Jarvis.Cyan,
+                    inactiveTrackColor = Jarvis.PanelEdge)
+            )
+        }
+        item { Text("Tap to hear each emotion:", color = Jarvis.Muted) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    listOf(Mood.HAPPY to "😊 സന്തോഷം", Mood.LAUGHING to "😂 ചിരി",
+                        Mood.EXCITED to "🤩 Excited", Mood.SURPRISED to "😲 അത്ഭുതം"),
+                    listOf(Mood.SAD to "🥲 സങ്കടം", Mood.ANGRY to "😡 ദേഷ്യം",
+                        Mood.STUBBORN to "😤 വാശി", Mood.CALM to "😌 ശാന്തം")
+                ).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (mood, label) ->
+                            OutlinedButton(
+                                { app.previewEmotion(mood) },
+                                Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text(label, color = mood.glow(), fontSize = 12.sp) }
+                        }
+                    }
+                }
             }
         }
-        item { Text(if (gmailSaved) "Gmail token: saved ✅ (ഏകദേശം 1 മണിക്കൂർ validity)" else "Gmail token: not set (mail summary-ക്ക് വേണം)") }
-        item { OutlinedTextField(gmail, { gmail = it }, Modifier.fillMaxWidth(), label = { Text("Gmail OAuth token (gmail.readonly)") }, visualTransformation = PasswordVisualTransformation()) }
+        item { SectionTitle("AI BRAIN") }
+        item { Text(if (saved) "AI key: saved ✅" else "AI key: not set (offline commands only)", color = Jarvis.Text) }
+        item { OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("Gemini API key") },
+            visualTransformation = PasswordVisualTransformation(), colors = fieldColors) }
         item {
             Row {
-                Button({ if (gmail.isNotBlank()) { app.store.gmailToken = gmail; gmail = ""; gmailSaved = true } }) { Text("Save token") }
-                TextButton({ app.store.gmailToken = ""; gmailSaved = false }) { Text("Remove") }
+                Button({ if (key.isNotBlank()) { app.store.apiKey = key; key = ""; saved = true } },
+                    colors = ButtonDefaults.buttonColors(containerColor = Jarvis.Cyan, contentColor = Jarvis.Background)
+                ) { Text("Save key") }
+                TextButton({ app.store.apiKey = ""; saved = false }) { Text("Remove", color = Jarvis.Muted) }
             }
         }
-        item { Text("Token: developers.google.com/oauthplayground → Gmail API v1 → gmail.readonly → authorize → Exchange authorization code for tokens → Access token copy ചെയ്യൂ. Token ആരുമായും share ചെയ്യരുത്; ഏകദേശം 1 മണിക്കൂറിൽ expire ആവും, അപ്പോൾ പുതിയത് paste ചെയ്യണം.") }
-        item { OutlinedTextField(model, { model = it; app.store.model = it }, Modifier.fillMaxWidth(), label = { Text("Model") }) }
+        item { SectionTitle("MAIL") }
+        item { Text(if (gmailSaved) "Gmail token: saved ✅ (ഏകദേശം 1 മണിക്കൂർ validity)" else "Gmail token: not set (mail summary-ക്ക് വേണം)", color = Jarvis.Text) }
+        item { OutlinedTextField(gmail, { gmail = it }, Modifier.fillMaxWidth(), label = { Text("Gmail OAuth token (gmail.readonly)") },
+            visualTransformation = PasswordVisualTransformation(), colors = fieldColors) }
+        item {
+            Row {
+                Button({ if (gmail.isNotBlank()) { app.store.gmailToken = gmail; gmail = ""; gmailSaved = true } },
+                    colors = ButtonDefaults.buttonColors(containerColor = Jarvis.Cyan, contentColor = Jarvis.Background)
+                ) { Text("Save token") }
+                TextButton({ app.store.gmailToken = ""; gmailSaved = false }) { Text("Remove", color = Jarvis.Muted) }
+            }
+        }
+        item { Text("Token: developers.google.com/oauthplayground → Gmail API v1 → gmail.readonly → authorize → Exchange authorization code for tokens → Access token copy ചെയ്യൂ. Token ആരുമായും share ചെയ്യരുത്; ഏകദേശം 1 മണിക്കൂറിൽ expire ആവും, അപ്പോൾ പുതിയത് paste ചെയ്യണം.", color = Jarvis.Muted) }
+        item { OutlinedTextField(model, { model = it; app.store.model = it }, Modifier.fillMaxWidth(),
+            label = { Text("Model") }, colors = fieldColors) }
         item { Toggle("Listen in Malayalam (off = English)", ml) { ml = it; app.store.malayalam = it } }
         item { Toggle("Memory", memory) { memory = it; app.store.memoryOn = it } }
-        item { Text("Hey Shuttu wake word (uses the mic continuously and more battery)") }
+        item { SectionTitle("WAKE WORD") }
+        item { Text("Hey Shuttu wake word (uses the mic continuously and more battery)", color = Jarvis.Text) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ app.wake(true) }) { Text("Start") }
-                OutlinedButton({ app.wake(false) }) { Text("Stop") }
+                Button({ app.wake(true) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Jarvis.Cyan, contentColor = Jarvis.Background)
+                ) { Text("Start") }
+                OutlinedButton({ app.wake(false) }) { Text("Stop", color = Jarvis.CyanBright) }
             }
         }
-        item { OutlinedButton({ app.clearHistory() }) { Text("Clear conversation history") } }
-        item { OutlinedButton({ app.appSettings() }) { Text("Permissions") } }
-        item { Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.8.0") }
+        item { OutlinedButton({ app.clearHistory() }) { Text("Clear conversation history", color = Jarvis.CyanBright) } }
+        item { OutlinedButton({ app.appSettings() }) { Text("Permissions", color = Jarvis.CyanBright) } }
+        item {
+            Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.9.0 · Jarvis mode",
+                color = Jarvis.Muted)
+        }
+        item { Spacer(Modifier.height(16.dp)) }
     }
 }
 
 @Composable
 private fun Toggle(label: String, on: Boolean, change: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Switch(on, change)
+        Text(label, Modifier.weight(1f), color = Jarvis.Text)
+        Switch(on, change, colors = SwitchDefaults.colors(
+            checkedThumbColor = Jarvis.Background, checkedTrackColor = Jarvis.Cyan,
+            uncheckedThumbColor = Jarvis.Muted, uncheckedTrackColor = Jarvis.PanelEdge))
     }
 }

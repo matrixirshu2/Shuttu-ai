@@ -24,9 +24,11 @@ class ChatPanel(private val context: Context, private val mood: (Mood) -> Unit) 
     private val scope = MainScope()
     private val store = Store(context)
     private val brain = Brain(context.applicationContext)
+    private var lastMood = Mood.HAPPY
     private val voice = Voice(context.applicationContext) { speaking, finished ->
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            mood(if (speaking) Mood.TALKING else Mood.IDLE)
+            // Keep the emotional colour while speaking; orb pulses via TALKING only in panel state.
+            mood(if (speaking) lastMood else Mood.IDLE)
             if (finished) WakeService.resume()
         }
     }
@@ -70,9 +72,10 @@ class ChatPanel(private val context: Context, private val mood: (Mood) -> Unit) 
                         saveRow.addView(button("വേണ്ട") { view?.removeView(saveRow) })
                         view?.addView(saveRow)
                     }
+                    lastMood = a.mood
                     mood(a.mood)
                     WakeService.pause()
-                    if (!voice.speak(a.text)) WakeService.resume()
+                    if (!voice.speak(a.text, a.mood)) WakeService.resume()
                     if (!Commands.isSecret(text)) { store.add("history", text, 1); store.add("history", a.text, 0) }
                 }
             }
@@ -84,7 +87,7 @@ class ChatPanel(private val context: Context, private val mood: (Mood) -> Unit) 
         row.addView(button("Close") { close() })
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xF2221F3D.toInt())
+            setBackgroundColor(0xF2020617.toInt())
             setPadding(pad, pad, pad, pad)
             addView(reply); addView(input); addView(row)
         }

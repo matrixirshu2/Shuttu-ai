@@ -1,4 +1,4 @@
-# SHUTTU AI 0.8.0
+# SHUTTU AI 0.9.0
 
 ## Implemented, awaiting device testing
 Floating character (drag, edge snap, tap for chat window, double-tap to shrink, hold to hide), "Hey Shuttu" wake word (on-device, Vosk),
@@ -9,7 +9,7 @@ reminders, tasks, shopping, notes (text and audio), editable memory.
 AI chat, natural Malayalam/Manglish understanding, emotional replies.
 
 ## Not implemented
-True 3D character, lip-sync, walking to the real app icon, streaming replies, voice emotion, backend, Room database, modular structure, signed release APK.
+True 3D character, lip-sync, walking to the real app icon, streaming replies, backend, Room database, modular structure, signed release APK.
 
 ## Setup
 1. Actions > Build APK > latest run > download `shuttu-debug-apk`, unzip, uninstall the old app, install.
@@ -20,6 +20,13 @@ True 3D character, lip-sync, walking to the real app icon, streaming replies, vo
 ## Limits
 The wake word matches the English sound "hey shuttle" and may miss or misfire. Restart it after a reboot.
 Some phone makers stop background services; set battery to Unrestricted.
+
+## 0.9.0 changes — Jarvis redesign + emotional voice
+- New look: dark premium Jarvis HUD — deep navy, electric cyan, glowing orb core with rotating HUD rings and tick marks. Shuttu's face stays inside the core; the floating overlay uses the same orb.
+- Mood colours: happy green, laughing yellow, excited pink, sad blue, angry red, stubborn (vashi) orange, calm teal, listening green ripples, thinking violet fast rings, sleeping dim indigo. Brows/eyes/mouth change per mood (angry brows, vashi pout, sad droop...). Header status chip shows the live mood; chat is now HUD bubbles.
+- Emotion in voice: each mood speaks with its own TTS pitch/rate/volume — sad low/slow/soft, angry low/fast/loud, vashi high and clipped, excited high/fast, calm slow/soft. Settings > Voice emotion: intensity slider (0% = flat) plus tap-to-hear test buttons for സന്തോഷം/ചിരി/excited/അത്ഭുതം/സങ്കടം/ദേഷ്യം/വാശി/ശാന്തം. Best installed voice for Malayalam/English is picked automatically; emoji/markdown/URLs are no longer read aloud.
+  Honest limit: Android TTS has no true emotion engine — this is prosody (pitch/speed/volume), so it sounds more expressive, not human. A real emotional voice needs a cloud TTS provider later.
+- Emotion detection: offline keyword detection in Malayalam/Manglish/English (mood sheriyalla, deshyam, vashi, adipoli...) and the AI's mood tag online (synonyms like deshyam/vashi understood). Shuttu comforts sadness and calms anger instead of mirroring it; playful deshyam/vashi only when joking. Personality prompt: friendly Jarvis companion, never claims human feelings, never manipulative.
 
 ## 0.8.0 changes
 - Mail check: "innu enthokke mail vannu" / "check my email" fetches the last 24 hours (max 10) from the Gmail REST API — From, Subject, snippet — and summarises with Gemini when an AI key is set, else lists them.

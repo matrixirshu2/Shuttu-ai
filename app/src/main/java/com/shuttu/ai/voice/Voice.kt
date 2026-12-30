@@ -8,9 +8,18 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.shuttu.ai.character.Mood
+import com.shuttu.ai.character.voiceStyle
 import java.util.Locale
 
-/** Tap-to-talk speech input and spoken replies. Call from the main thread. */
+/**
+ * Tap-to-talk speech input and spoken replies. Call from the main thread.
+ *
+ * Emotion in voice (v0.9): Android TTS has no true emotion engine, so each
+ * [Mood] speaks with its own pitch / rate / volume (see Mood.voiceStyle),
+ * scaled by the user's emotion-intensity setting. The best installed voice
+ * for the language is picked automatically.
+ */
 class Voice(private val context: Context, private val onSpeaking: (speaking: Boolean, finished: Boolean) -> Unit) {
     private var ready = false
     private lateinit var tts: TextToSpeech
@@ -27,12 +36,42 @@ class Voice(private val context: Context, private val onSpeaking: (speaking: Boo
         })
     }
 
-    fun speak(text: String): Boolean {
+    private fun intensity(): Float =
+        context.getSharedPreferences("shuttu", Context.MODE_PRIVATE)
+            .getFloat("voiceEmotion", 1f).coerceIn(0f, 1f)
+
+    /** Highest-quality installed voice for the locale, offline preferred. */
+    private fun pickVoice(locale: Locale) {
+        runCatching {
+            val best = tts.voices
+                ?.filter { it.locale.language == locale.language }
+                ?.maxWithOrNull(compareBy({ !it.isNetworkConnectionRequired }, { it.quality }))
+            if (best != null) tts.voice = best else tts.language = locale
+        }.onFailure { tts.language = locale }
+    }
+
+    /** Strips things TTS would read aloud badly: emoji, markdown, URLs. */
+    private fun forSpeech(text: String): String = text
+        .replace(Regex("https?://\\S+"), " link ")
+        .replace(Regex("[#*_`>|]"), " ")
+        .replace(Regex("[\\uD83C-\\uDBFF\\uDC00-\\uDFFF\\u2600-\\u27BF\\uFE0F]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .take(1200)
+
+    fun speak(text: String, mood: Mood = Mood.CALM): Boolean {
         if (!ready) return false
-        val ml = text.any { it in '\u0D00'..'\u0D7F' }
-        tts.language = Locale.forLanguageTag(if (ml) "ml-IN" else "en-IN")
-        tts.setPitch(1.5f)
-        return tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shuttu") == TextToSpeech.SUCCESS
+        val clean = forSpeech(text)
+        if (clean.isBlank()) return false
+        val ml = clean.any { it in '\u0D00'..'\u0D7F' }
+        pickVoice(Locale.forLanguageTag(if (ml) "ml-IN" else "en-IN"))
+        val style = mood.voiceStyle().scaled(intensity())
+        tts.setPitch(style.pitch)
+        tts.setSpeechRate(style.rate)
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, style.volume)
+        }
+        return tts.speak(clean, TextToSpeech.QUEUE_FLUSH, params, "shuttu") == TextToSpeech.SUCCESS
     }
 
     fun listen(malayalam: Boolean, onText: (String) -> Unit, onFail: (String) -> Unit, retry: Boolean = true) {

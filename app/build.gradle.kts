@@ -10,9 +10,9 @@ android {
         applicationId = "com.shuttu.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
+        versionCode = 10
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        versionName = "0.8.0"
+        versionName = "0.9.0"
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

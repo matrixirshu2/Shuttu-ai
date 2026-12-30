@@ -47,6 +47,10 @@ class Store(context: Context) {
     var model: String
         get() = prefs.getString("model", "gemini-3.5-flash-lite")!!
         set(v) = prefs.edit().putString("model", v.trim()).apply()
+    /** Voice emotion intensity 0..1 (0 = flat TTS, 1 = full pitch/rate/volume per mood). */
+    var voiceEmotion: Float
+        get() = prefs.getFloat("voiceEmotion", 1f).coerceIn(0f, 1f)
+        set(v) = prefs.edit().putFloat("voiceEmotion", v.coerceIn(0f, 1f)).apply()
 
     private fun secret(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

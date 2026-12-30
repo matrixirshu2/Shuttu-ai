@@ -26,10 +26,11 @@ import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 private class ShuttuView(context: Context) : View(context) {
     private val scope = CanvasDrawScope()
     var mood = Mood.IDLE
+    var talking = false
     override fun onDraw(canvas: Canvas) {
-        val t = (SystemClock.uptimeMillis() % 1600) / 1600f
+        val t = (SystemClock.uptimeMillis() % 2400) / 2400f
         scope.draw(Density(context), LayoutDirection.Ltr, ComposeCanvas(canvas), Size(width.toFloat(), height.toFloat())) {
-            drawShuttu(mood, t)
+            drawShuttu(mood, t, talking)
         }
         postInvalidateDelayed(40)
     }
@@ -133,7 +134,7 @@ class OverlayService : Service() {
         instance = this
     }
 
-    fun show(mood: Mood) { view?.mood = mood }
+    fun show(mood: Mood, talking: Boolean = false) { view?.mood = mood; view?.talking = talking }
 
     /** Runs across the screen while an app is being opened. */
     fun run() {
