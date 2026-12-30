@@ -8,6 +8,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.widget.Toast
+import android.Manifest
+import android.content.pm.PackageManager
 import com.shuttu.ai.MainActivity
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -28,6 +30,7 @@ class WakeService : Service(), RecognitionListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "stop") { stopSelf(); return START_NOT_STICKY }
         if (instance != null) return START_NOT_STICKY
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { Toast.makeText(this, "Allow microphone permission first", Toast.LENGTH_LONG).show(); stopSelf(); return START_NOT_STICKY }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("wake", "Wake word", NotificationManager.IMPORTANCE_LOW)
         )

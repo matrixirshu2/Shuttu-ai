@@ -71,7 +71,7 @@ class Brain(private val context: Context) {
     }
 
     private fun frequent() = store.prefs.all.entries.filter { it.key.startsWith("use:") }
-        .sortedByDescending { it.value as Int }.take(5).joinToString { it.key.removePrefix("use:") }
+        .sortedByDescending { (it.value as? Int) ?: 0 }.take(5).joinToString { it.key.removePrefix("use:") }
 
     /** Commands that work without internet. Returns null for general talk. */
     private fun local(input: String): Answer? {
