@@ -1,4 +1,4 @@
-# SHUTTU AI 0.9.0
+# SHUTTU AI 0.10.0
 
 ## Implemented, awaiting device testing
 Floating character (drag, edge snap, tap for chat window, double-tap to shrink, hold to hide), "Hey Shuttu" wake word (on-device, Vosk),
@@ -20,6 +20,12 @@ True 3D character, lip-sync, walking to the real app icon, streaming replies, ba
 ## Limits
 The wake word matches the English sound "hey shuttle" and may miss or misfire. Restart it after a reboot.
 Some phone makers stop background services; set battery to Unrestricted.
+
+## 0.10.0 changes — cloud voice (Gemini TTS)
+- Real emotional voice: replies are spoken by Gemini native TTS using your own Gemini key (the same key as the AI brain — no extra account, key stays encrypted on the phone and is sent only to Google). Each mood gets its own style prompt (happy/laughing/excited, sad comforting, playful mock-angry, vashi pouty, calm...), scaled by the Voice emotion intensity slider. Malayalam and Manglish are spoken with a Malayalam accent, words unchanged.
+- Settings > Cloud voice: on/off toggle (default on) and voice choice — Kore (firm, friendly), Puck (upbeat), Zephyr (bright), Aoede (breezy), Leda (youthful), Charon (deep, calm). The emotion test buttons use the cloud voice too, so you can hear each mood before chatting.
+- Playback: Gemini returns raw 24 kHz PCM, played through AudioTrack; the orb pulses while speaking and the voice conversation continues after, same as before. Tapping Talk or a new reply interrupts cloud speech.
+- Honest limits: needs internet and the AI key. TTS models are Preview (`gemini-3.1-flash-tts-preview`, falling back to `gemini-2.5-flash-preview-tts`) and share your key's free quota — heavy talking can hit the free limit (429), and long replies over ~700 characters stay on phone TTS to save quota. Offline, no key, quota finished or any error: Shuttu automatically falls back to the phone TTS with per-mood pitch/speed/volume, so it never goes silent. Cloud replies also start a little slower than local TTS while the audio is generated.
 
 ## 0.9.0 changes — Jarvis redesign + emotional voice
 - New look: dark premium Jarvis HUD — deep navy, electric cyan, glowing orb core with rotating HUD rings and tick marks. Shuttu's face stays inside the core; the floating overlay uses the same orb.

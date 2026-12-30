@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.shuttu.ai.MainActivity
 import com.shuttu.ai.character.Jarvis
 import com.shuttu.ai.character.Mood
+import com.shuttu.ai.voice.GeminiTts
 import com.shuttu.ai.character.ShuttuCharacter
 import com.shuttu.ai.character.glow
 import com.shuttu.ai.data.Item
@@ -125,7 +126,7 @@ private fun Header(app: MainActivity) {
         Column(Modifier.weight(1f)) {
             Text("SHUTTU AI", color = Jarvis.CyanBright, fontWeight = FontWeight.Bold,
                 fontSize = 20.sp, letterSpacing = 4.sp)
-            Text("JARVIS MODE · v0.9.0", color = Jarvis.Muted, fontSize = 10.sp, letterSpacing = 3.sp)
+            Text("JARVIS MODE · v0.10.0", color = Jarvis.Muted, fontSize = 10.sp, letterSpacing = 3.sp)
         }
         // Live mood status chip
         Row(
@@ -326,6 +327,8 @@ private fun SettingsTab(app: MainActivity) {
     var memory by remember { mutableStateOf(app.store.memoryOn) }
     var ml by remember { mutableStateOf(app.store.malayalam) }
     var emotion by remember { mutableStateOf(app.store.voiceEmotion) }
+    var cloudVoice by remember { mutableStateOf(app.store.cloudVoice) }
+    var cloudVoiceName by remember { mutableStateOf(GeminiTts.sanitizeVoice(app.store.cloudVoiceName)) }
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = Jarvis.Cyan, unfocusedBorderColor = Jarvis.PanelEdge,
         focusedTextColor = Jarvis.Text, unfocusedTextColor = Jarvis.Text,
@@ -333,6 +336,38 @@ private fun SettingsTab(app: MainActivity) {
         cursorColor = Jarvis.Cyan
     )
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { SectionTitle("CLOUD VOICE") }
+        item { Toggle("Cloud voice — Gemini emotional voice (off = phone TTS)", cloudVoice) {
+            cloudVoice = it; app.store.cloudVoice = it } }
+        item {
+            Text("Uses your Gemini key (below) with a mood style prompt, so സന്തോഷം/സങ്കടം/ദേഷ്യം/വാശി sound real. " +
+                "Needs internet; offline, no key or free quota finished ആയാൽ phone TTS automatic ആയി വരും. " +
+                "Cloud voice free quota ഉപയോഗിക്കും — heavy use-ൽ limit തീരാം.",
+                color = Jarvis.Muted)
+        }
+        item { Text("Voice:", color = Jarvis.Muted) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GeminiTts.VOICES.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (name, character) ->
+                            val selected = name == cloudVoiceName
+                            OutlinedButton(
+                                { cloudVoiceName = name; app.store.cloudVoiceName = name },
+                                Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (selected) Jarvis.Cyan else Jarvis.Panel)
+                            ) {
+                                Text("$name\n$character",
+                                    color = if (selected) Jarvis.Background else Jarvis.Text,
+                                    fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item { SectionTitle("VOICE EMOTION") }
         item {
             Text("Emotion intensity: ${(emotion * 100).toInt()}% — pitch, speed and volume change with Shuttu's mood.",
@@ -411,7 +446,7 @@ private fun SettingsTab(app: MainActivity) {
         item { OutlinedButton({ app.clearHistory() }) { Text("Clear conversation history", color = Jarvis.CyanBright) } }
         item { OutlinedButton({ app.appSettings() }) { Text("Permissions", color = Jarvis.CyanBright) } }
         item {
-            Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.9.0 · Jarvis mode",
+            Text("Privacy: the microphone is used after you tap, or continuously on-device while the wake word is on. With an AI key, your messages, memory and lists are sent to Google to answer you.\n\nSHUTTU AI 0.10.0 · Jarvis mode",
                 color = Jarvis.Muted)
         }
         item { Spacer(Modifier.height(16.dp)) }

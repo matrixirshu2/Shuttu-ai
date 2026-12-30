@@ -51,6 +51,14 @@ class Store(context: Context) {
     var voiceEmotion: Float
         get() = prefs.getFloat("voiceEmotion", 1f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("voiceEmotion", v.coerceIn(0f, 1f)).apply()
+    /** Cloud voice (Gemini TTS with the user's own key); local TTS is the fallback. */
+    var cloudVoice: Boolean
+        get() = prefs.getBoolean("cloudVoice", true)
+        set(v) = prefs.edit().putBoolean("cloudVoice", v).apply()
+    /** Gemini prebuilt voice name, e.g. Kore / Puck (validated in GeminiTts). */
+    var cloudVoiceName: String
+        get() = prefs.getString("cloudVoiceName", "Kore")!!
+        set(v) = prefs.edit().putString("cloudVoiceName", v.trim()).apply()
 
     private fun secret(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

@@ -4,6 +4,8 @@ import com.shuttu.ai.brain.Commands
 import com.shuttu.ai.character.EmotionDetector
 import com.shuttu.ai.character.Mood
 import com.shuttu.ai.character.voiceStyle
+import com.shuttu.ai.voice.GeminiTts
+import java.util.Base64
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.Calendar
@@ -78,5 +80,34 @@ class CommandsTest {
         assertTrue(Mood.ANGRY.voiceStyle().pitch < Mood.HAPPY.voiceStyle().pitch)
         assertTrue(Mood.SAD.voiceStyle().volume < 1f)
         assertEquals(1f, Mood.EXCITED.voiceStyle().scaled(0f).pitch, 0.001f)
+    }
+
+    @Test fun cloudVoicePromptAndBody() {
+        // Emotion is steered by the style prompt, words stay exact.
+        assertTrue(GeminiTts.styleFor(Mood.SAD).contains("sad"))
+        assertTrue(GeminiTts.styleFor(Mood.STUBBORN).contains("vashi"))
+        assertTrue(GeminiTts.styleFor(Mood.ANGRY).contains("mock-angry"))
+        assertTrue(GeminiTts.prompt("ഹായ്!", Mood.HAPPY).contains("ഹായ്!"))
+        assertTrue(GeminiTts.styleFor(Mood.HAPPY, 0f).contains("hint of emotion"))
+        val body = GeminiTts.requestBody("say \"hi\"", Mood.HAPPY, "Puck")
+        assertTrue(body.contains("\"responseModalities\":[\"AUDIO\"]"))
+        assertTrue(body.contains("\"voiceName\":\"Puck\""))
+        assertTrue(body.contains("say \\\"hi\\\""))
+        // Unknown voices fall back to the default instead of erroring.
+        assertEquals("Kore", GeminiTts.sanitizeVoice("banana"))
+        assertEquals("Puck", GeminiTts.sanitizeVoice(" puck "))
+    }
+
+    @Test fun cloudVoiceParseAudio() {
+        val pcm = ByteArray(48_000) { (it % 251).toByte() } // 1s at 24kHz 16-bit
+        val b64 = Base64.getEncoder().encodeToString(pcm)
+        val json = """{"candidates":[{"content":{"parts":[{"inlineData":""" +
+            """{"mimeType":"audio/L16;codec=pcm;rate=24000","data":"$b64"}}]}}]}"""
+        val audio = GeminiTts.parseAudio(json)!!
+        assertEquals(24_000, audio.sampleRate)
+        assertEquals(48_000, audio.bytes.size)
+        assertEquals(1.0, audio.durationSeconds, 0.001)
+        assertNull(GeminiTts.parseAudio("""{"candidates":[]}"""))
+        assertNull(GeminiTts.parseAudio("not json"))
     }
 }
